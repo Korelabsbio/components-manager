@@ -1,0 +1,8 @@
+{
+  "api_url": "http://127.0.0.1:8000",
+  "webapp_url": "http://localhost:5173",
+  "dbl_path": "C:/DBKicadMaria/components_manager.kicad_dbl",
+  "username": "",
+  "password": "",
+  "token": ""
+}
