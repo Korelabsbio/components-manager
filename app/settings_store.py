@@ -1,9 +1,9 @@
 """
-Persistenza su file delle impostazioni configurabili dall'interfaccia.
+File persistence of the settings configurable from the interface.
 
-Le impostazioni sopravvivono ai riavvii: sono salvate in un JSON il cui
-percorso è configurabile con la variabile d'ambiente SETTINGS_FILE
-(default: <root progetto>/data/settings.json).
+Settings survive restarts: they are saved in a JSON file whose
+path is configurable with the SETTINGS_FILE environment variable
+(default: <project root>/data/settings.json).
 """
 import json
 import os
@@ -15,7 +15,7 @@ SETTINGS_FILE = os.getenv("SETTINGS_FILE", os.path.join(_ROOT, "data", "settings
 
 _lock = Lock()
 
-# Sorgente ODBC scritta nella sezione "source" del .kicad_dbl
+# ODBC source written to the "source" section of the .kicad_dbl
 DEFAULT_DBL_SOURCE = {
     "type": "odbc",
     "dsn": "KiCad_Components",
@@ -42,8 +42,8 @@ def _read_all() -> dict:
 
 def _write_all(data: dict) -> None:
     os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-    # Scrittura atomica: file temporaneo + replace, così un crash a metà
-    # non lascia un settings.json troncato.
+    # Atomic write: temporary file + replace, so a crash halfway through
+    # does not leave a truncated settings.json.
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(SETTINGS_FILE), suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -56,7 +56,7 @@ def _write_all(data: dict) -> None:
 
 
 def get_dbl_source() -> dict:
-    """Sorgente ODBC salvata, completata con i default per le chiavi mancanti."""
+    """Saved ODBC source, completed with the defaults for missing keys."""
     stored = _read_all().get("dbl_source") or {}
     return {**DEFAULT_DBL_SOURCE, **{k: v for k, v in stored.items() if k in DEFAULT_DBL_SOURCE}}
 
@@ -78,7 +78,7 @@ def save_dbl_settings(source: dict, name: str = None, description: str = None) -
         for k in DEFAULT_DBL_SOURCE:
             if k in source and source[k] is not None:
                 current[k] = source[k]
-        current["type"] = "odbc"          # unico tipo supportato da KiCad
+        current["type"] = "odbc"          # the only type supported by KiCad
         try:
             current["timeout_seconds"] = int(current["timeout_seconds"])
         except (TypeError, ValueError):

@@ -1,3 +1,3 @@
-// Deve coincidere con TBD_LABEL in app/constants.py (backend).
-// Etichetta tecnica: non va tradotta.
+// Must match TBD_LABEL in app/constants.py (backend).
+// Technical label: must not be translated.
 export const TBD_LABEL = 'TO BE DEFINED'

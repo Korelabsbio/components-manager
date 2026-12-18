@@ -165,12 +165,12 @@ def list_components_filtered(
     return [dict(r) for r in rows]
 
 
-# ── Componenti incompleti (symbol / footprint da definire) ──
-# Dichiarati PRIMA di /components/{component_id}, altrimenti "pending"
-# verrebbe interpretato come id.
+# ── Incomplete components (symbol / footprint to be defined) ──
+# Declared BEFORE /components/{component_id}, otherwise "pending"
+# would be interpreted as an id.
 
 class KicadRefsUpdate(BaseModel):
-    symbol: str | None = None       # None o "" = non modificare
+    symbol: str | None = None       # None or "" = do not modify
     footprint: str | None = None
 
 
@@ -192,7 +192,7 @@ def count_pending(db: Session = Depends(get_db), user: dict = Depends(get_curren
 @router.put("/components/{component_id}/kicad-refs")
 def update_kicad_refs(component_id: int, data: KicadRefsUpdate, db: Session = Depends(get_db),
                       user: dict = Depends(require_write)):
-    """Imposta symbol e/o footprint senza toccare gli altri dati del componente."""
+    """Sets symbol and/or footprint without touching the component's other data."""
     if not queries.get_component(db, component_id):
         raise HTTPException(status_code=404, detail="Componente non trovato")
     updates = {}
@@ -323,15 +323,15 @@ def delete_supplier_part(part_id: int, db: Session = Depends(get_db), user: dict
 
 @router.get("/categories/{category_id}/description-suggestions")
 def get_description_suggestions(category_id: int, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
-    """Descrizioni già usate nella categoria, come suggerimento per un
-    inserimento uniforme. Sotto /categories perché serve prima che il
-    componente esista."""
+    """Descriptions already used in the category, as a suggestion for
+    consistent entry. Under /categories because it is needed before the
+    component exists."""
     return queries.get_description_suggestions(db, category_id)
 
 
 @router.get("/categories/{category_id}/suggestions")
 def get_category_suggestions(category_id: int, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
-    """Valori già usati nella categoria per ogni campo del form di inserimento."""
+    """Values already used in the category for each field of the insert form."""
     return queries.get_value_suggestions(db, category_id)
 
 

@@ -8,17 +8,17 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree'
 import { useT } from '../i18n'
 
 /**
- * Menu a tendina a colonne multiple in cascata (stile DigiKey) per la
- * selezione di una categoria da un albero piatto.
+ * Cascading multi-column drop-down menu (DigiKey style) for
+ * selecting a category from a flat tree.
  *
  * Props:
- *   categories : [{ id, name, path, depth, parent_id }]  (lista piatta, come /api/categories)
- *   value      : id categoria selezionata (o null)
+ *   categories : [{ id, name, path, depth, parent_id }]  (flat list, as /api/categories)
+ *   value      : id of the selected category (or null)
  *   onChange   : (categoryObject | null) => void
- *   label      : etichetta sopra il campo (opzionale)
- *   placeholder: testo quando nulla è selezionato (opzionale)
- *   allowClear : mostra la X per deselezionare (default true)
- *   disabled   : disabilita il controllo
+ *   label      : label above the field (optional)
+ *   placeholder: text when nothing is selected (optional)
+ *   allowClear : shows the X to clear the selection (default true)
+ *   disabled   : disables the control
  */
 const GREEN = '#059669'
 const GREEN_SOFT = '#ecfdf5'
@@ -35,7 +35,7 @@ export default function CategoryMegaMenu({
 }) {
   const t = useT()
   const [anchorEl, setAnchorEl] = useState(null)
-  const [trail, setTrail] = useState([])   // catena di id aperti, un elemento per colonna
+  const [trail, setTrail] = useState([])   // chain of open ids, one element per column
   const [query, setQuery] = useState('')
 
   // ── Indici derivati dalla lista piatta ──
@@ -56,7 +56,7 @@ export default function CategoryMegaMenu({
 
   const selected = value != null ? byId.get(value) : null
 
-  // Catena di antenati della categoria selezionata (radice → foglia)
+  // Chain of ancestors of the selected category (root → leaf)
   const ancestorTrail = useMemo(() => {
     if (!selected) return []
     const chain = []
@@ -68,12 +68,12 @@ export default function CategoryMegaMenu({
     return chain
   }, [selected, byId])
 
-  // All'apertura riposiziono le colonne sulla selezione corrente
+  // On opening, reposition the columns on the current selection
   useEffect(() => {
     if (anchorEl) { setTrail(ancestorTrail); setQuery('') }
   }, [anchorEl, ancestorTrail])
 
-  // ── Colonne visibili: radici + figli di ogni elemento del trail ──
+  // ── Visible columns: roots + children of each element of the trail ──
   const columns = useMemo(() => {
     const cols = [roots]
     for (const id of trail) {
@@ -84,7 +84,7 @@ export default function CategoryMegaMenu({
     return cols
   }, [roots, trail, childrenOf])
 
-  // ── Modalità ricerca: lista piatta di path corrispondenti ──
+  // ── Search mode: flat list of matching paths ──
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return null
@@ -101,7 +101,7 @@ export default function CategoryMegaMenu({
 
   return (
     <Box>
-      {/* Campo di apertura */}
+      {/* Opening field */}
       <Box
         onClick={e => !disabled && setAnchorEl(e.currentTarget)}
         sx={{
@@ -166,7 +166,7 @@ export default function CategoryMegaMenu({
           },
         }}
       >
-        {/* Barra di ricerca */}
+        {/* Search bar */}
         <Box sx={{ p: 1, borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc' }}>
           <TextField
             autoFocus size="small" fullWidth
@@ -216,7 +216,7 @@ export default function CategoryMegaMenu({
                     borderRight: colIdx < columns.length - 1 ? '1px solid #e2e8f0' : 'none',
                     py: 0.5,
                   }}>
-                  {/* "Tutti" = seleziona il nodo padre della colonna */}
+                  {/* "Tutti" (All) = selects the parent node of the column */}
                   {colIdx > 0 && (() => {
                     const parent = byId.get(trail[colIdx - 1])
                     if (!parent) return null

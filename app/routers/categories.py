@@ -40,7 +40,7 @@ def preview_delete_category(
     db: Session = Depends(get_db),
     user: dict = Depends(require_admin),
 ):
-    """Anteprima: cosa verrebbe eliminato insieme alla categoria."""
+    """Preview: what would be deleted together with the category."""
     preview = queries.preview_category_delete(db, category_id)
     if not preview:
         raise HTTPException(status_code=404, detail="Categoria non trovata")
@@ -55,8 +55,8 @@ def delete_category(
     user: dict = Depends(require_admin),
 ):
     """
-    Elimina categoria, sottocategorie e TUTTI i componenti contenuti.
-    Irreversibile: richiede confirm_path identico al path della categoria.
+    Deletes the category, its subcategories and ALL the components they contain.
+    Irreversible: requires confirm_path identical to the category path.
     """
     preview = queries.preview_category_delete(db, category_id)
     if not preview:

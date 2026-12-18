@@ -1,18 +1,18 @@
 """
-Server MCP di Components Manager per Claude Desktop (trasporto stdio).
+Components Manager MCP server for Claude Desktop (stdio transport).
 
-L'agente cerca i componenti (con la ricerca web di Claude Desktop), prepara
-una bozza tramite il backend FastAPI e inserisce nel database solo le righe
-che l'utente conferma. Il server non accede mai direttamente a MariaDB:
-passa sempre dalle API REST, che validano i dati e applicano i permessi.
+The agent looks up components (with Claude Desktop's web search), prepares
+a draft through the FastAPI backend and inserts into the database only the rows
+the user confirms. The server never accesses MariaDB directly:
+it always goes through the REST API, which validates the data and enforces permissions.
 
-Configurazione (variabili d'ambiente, da "env" in claude_desktop_config.json):
-    CM_API_URL    URL base delle API      (default http://127.0.0.1:8000/api)
-    CM_USERNAME   utente del backend con ruolo readwrite (es. mcp-agent)
-    CM_PASSWORD   password dell'utente
-    CM_TIMEOUT    timeout HTTP in secondi (default 20)
+Configuration (environment variables, from "env" in claude_desktop_config.json):
+    CM_API_URL    base URL of the API     (default http://127.0.0.1:8000/api)
+    CM_USERNAME   backend user with the readwrite role (e.g. mcp-agent)
+    CM_PASSWORD   the user's password
+    CM_TIMEOUT    HTTP timeout in seconds (default 20)
 
-Nota: stdout è riservato al protocollo MCP. I log vanno su stderr.
+Note: stdout is reserved for the MCP protocol. Logs go to stderr.
 """
 import difflib
 import json
@@ -37,13 +37,13 @@ USERNAME = os.getenv("CM_USERNAME", "")
 PASSWORD = os.getenv("CM_PASSWORD", "")
 TIMEOUT = float(os.getenv("CM_TIMEOUT", "20"))
 
-TBD_LABEL = "TO BE DEFINED"   # deve coincidere con app/constants.py
+TBD_LABEL = "TO BE DEFINED"   # must match app/constants.py
 
 
-# ─────────────────────────── Client HTTP ───────────────────────────
+# ─────────────────────────── HTTP client ───────────────────────────
 
 class ApiClient:
-    """Client minimo (solo libreria standard) con login JWT e nuovo login su 401."""
+    """Minimal client (standard library only) with JWT login and a new login on 401."""
 
     def __init__(self):
         self._token: str | None = None
@@ -97,7 +97,7 @@ class ApiClient:
             try:
                 return self._send(method, path, body, params)
             except urllib.error.HTTPError as e:
-                if e.code == 401 and attempt == 1:      # token scaduto: nuovo login e riprova
+                if e.code == 401 and attempt == 1:      # token expired: log in again and retry
                     self._token = None
                     self._login()
                     continue
@@ -109,14 +109,14 @@ class ApiClient:
 api = ApiClient()
 
 
-# ─────────────────────────── Supporto ───────────────────────────
+# ─────────────────────────── Support ───────────────────────────
 
 def _categories() -> list[dict]:
     return api.request("GET", "/categories")
 
 
 def _resolve_category(path: str) -> dict:
-    """Categoria esistente con quel path (maiuscole e spazi attorno a '/' ignorati)."""
+    """Existing category with that path (case and spaces around '/' ignored)."""
     norm = "/".join(p.strip() for p in path.split("/") if p.strip())
     cats = _categories()
     for c in cats:
@@ -139,7 +139,7 @@ def _cell(text) -> str:
 
 
 def _preview(draft: dict) -> dict:
-    """Riduce la bozza a ciò che serve all'agente, con una tabella da mostrare all'utente."""
+    """Reduces the draft to what the agent needs, with a table to show the user."""
     rows = []
     lines = [
         "| # | Stato | Componente | Produttore / MPN | Categoria | Symbol | Footprint | Note |",
@@ -237,7 +237,7 @@ class ComponentDraft(BaseModel):
 
 @mcp.tool(annotations=READ_ONLY)
 def list_categories(contains: str = "") -> dict:
-    """Elenca le categorie del database (percorsi completi). `contains` filtra senza distinzione di maiuscole."""
+    """Lists the database categories (full paths). `contains` filters case-insensitively."""
     cats = _categories()
     if contains:
         cats = [c for c in cats if contains.lower() in c["path"].lower()]
@@ -247,8 +247,8 @@ def list_categories(contains: str = "") -> dict:
 @mcp.tool(annotations=READ_ONLY)
 def get_category_schema(category_path: str) -> dict:
     """
-    Nomi dei campi ed esempi di valori già usati in una categoria. Da usare prima di
-    stage_components per riutilizzare gli stessi nomi di campo e lo stesso stile.
+    Field names and examples of values already used in a category. Use before
+    stage_components to reuse the same field names and the same style.
     """
     cat = _resolve_category(category_path)
     s = api.request("GET", f"/categories/{cat['id']}/suggestions")
@@ -268,8 +268,8 @@ def get_category_schema(category_path: str) -> dict:
 @mcp.tool(annotations=READ_ONLY)
 def suggest_kicad_refs(category_path: str) -> dict:
     """
-    Symbol e footprint KiCad già usati nella categoria, dal più frequente. Sono solo proposte
-    da sottoporre all'utente: non usarli senza la sua conferma.
+    KiCad symbols and footprints already used in the category, most frequent first. They are only
+    suggestions to put to the user: do not use them without the user's confirmation.
     """
     cat = _resolve_category(category_path)
     s = api.request("GET", f"/categories/{cat['id']}/suggestions")
@@ -283,7 +283,7 @@ def suggest_kicad_refs(category_path: str) -> dict:
 
 @mcp.tool(annotations=READ_ONLY)
 def find_existing(mpn: str, manufacturer: str = "") -> dict:
-    """Cerca nel database componenti con questo MPN (corrispondenza esatta e simili)."""
+    """Searches the database for components with this MPN (exact and similar matches)."""
     if not mpn.strip():
         raise ToolError("Indica un MPN")
     rows = api.request("GET", "/components", params={"q": mpn.strip()})
@@ -301,10 +301,10 @@ def find_existing(mpn: str, manufacturer: str = "") -> dict:
                                       idempotent_hint=False, open_world_hint=False))
 def stage_components(components: list[ComponentDraft], note: str = "") -> dict:
     """
-    Crea una bozza con uno o più componenti. NON inserisce nulla nel database: valida le righe
-    (duplicati, formato symbol/footprint, categoria) e restituisce l'anteprima. Mostra
-    all'utente `preview_markdown` e chiedi quali righe confermare.
-    Stati: new = inseribile; warning = inseribile con avvisi; duplicate/error = non inseribile.
+    Creates a draft with one or more components. Inserts NOTHING into the database: validates the rows
+    (duplicates, symbol/footprint format, category) and returns the preview. Show the user
+    `preview_markdown` and ask which rows to confirm.
+    Statuses: new = insertable; warning = insertable with warnings; duplicate/error = not insertable.
     """
     if not components:
         raise ToolError("Nessun componente da inserire")
@@ -314,7 +314,7 @@ def stage_components(components: list[ComponentDraft], note: str = "") -> dict:
 
 @mcp.tool(annotations=READ_ONLY)
 def get_draft(draft_id: str) -> dict:
-    """Rilegge una bozza e il suo stato (open, committed, discarded, expired)."""
+    """Rereads a draft and its status (open, committed, discarded, expired)."""
     return _preview(api.request("GET", f"/drafts/{draft_id}"))
 
 
@@ -322,9 +322,9 @@ def get_draft(draft_id: str) -> dict:
                                       idempotent_hint=False, open_world_hint=False))
 def commit_draft(draft_id: str, rows: list[int]) -> dict:
     """
-    Inserisce nel database le righe indicate di una bozza, tutte insieme (se una fallisce
-    non viene inserito nulla). Usare SOLO dopo che l'utente ha confermato esplicitamente
-    quelle righe. Una bozza si può confermare una sola volta.
+    Inserts into the database the given rows of a draft, all together (if one fails
+    nothing is inserted). Use ONLY after the user has explicitly confirmed
+    those rows. A draft can be confirmed only once.
     """
     if not rows:
         raise ToolError("Indica almeno una riga da inserire")
@@ -339,7 +339,7 @@ def commit_draft(draft_id: str, rows: list[int]) -> dict:
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,
                                       idempotent_hint=True, open_world_hint=False))
 def discard_draft(draft_id: str) -> dict:
-    """Scarta una bozza aperta senza inserire nulla."""
+    """Discards an open draft without inserting anything."""
     return api.request("DELETE", f"/drafts/{draft_id}")
 
 

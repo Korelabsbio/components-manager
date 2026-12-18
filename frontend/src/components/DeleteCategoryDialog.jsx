@@ -9,9 +9,9 @@ import { api } from '../api'
 import { useT } from '../i18n'
 
 /**
- * Conferma per l'eliminazione a cascata di una categoria.
- * Mostra l'anteprima di cosa verrà cancellato e richiede la digitazione
- * esatta del path prima di abilitare il pulsante distruttivo.
+ * Confirmation for the cascading deletion of a category.
+ * Shows a preview of what will be deleted and requires typing the exact
+ * path before enabling the destructive button.
  *
  * Props: open, categoryId, onClose(), onDeleted(result)
  */

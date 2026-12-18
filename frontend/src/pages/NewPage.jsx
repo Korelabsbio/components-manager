@@ -68,7 +68,7 @@ export default function NewPage({ showToast }) {
   const [createdId, setCreatedId] = useState(null)
   // Suggerimenti descrizione dalla categoria selezionata (inserimento uniforme)
   const [descSuggestions, setDescSuggestions] = useState([])
-  const [sugg, setSugg] = useState({})   // valori già usati nella categoria, per campo
+  const [sugg, setSugg] = useState({})   // values already used in the category, per field
 
   // Tab 2: Fields
   const [kicadValue, setKicadValue] = useState('')
@@ -103,17 +103,17 @@ export default function NewPage({ showToast }) {
 
   const selectedCat = categories.find(c => c.id === selectedCatId)
 
-  // Nomi campo proposti: quelli già presenti nella categoria (endpoint dedicato
-  // + chiavi dei valori aggregati), senza duplicati
+  // Suggested field names: those already present in the category (dedicated endpoint
+  // + keys of the aggregated values), without duplicates
   const fieldNameOptions = Array.from(new Set([
     ...(fieldSuggestions || []),
     ...Object.keys(sugg.fields || {}),
   ])).sort()
-  // Valori già usati per un dato nome campo nella categoria
+  // Values already used for a given field name in the category
   const valueOptions = (name) => (sugg.fields || {})[name] || []
 
-  // Al cambio categoria ricarico i suggerimenti di descrizione.
-  // Errore/404 → lista vuota, non blocca il form.
+  // On category change, reload the description suggestions.
+  // Error/404 → empty list, does not block the form.
   useEffect(() => {
     if (!selectedCatId) { setDescSuggestions([]); setSugg({}); return }
     api.getCategorySuggestions(selectedCatId)

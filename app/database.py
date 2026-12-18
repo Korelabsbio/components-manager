@@ -4,16 +4,16 @@ from app.config import DATABASE_URL
 
 engine = create_engine(
     DATABASE_URL,
-    pool_pre_ping=True,   # verifica connessione prima di usarla
-    pool_recycle=3600,    # ricicla connessioni dopo 1h
-    echo=False,           # metti True per vedere tutte le query nel terminale
+    pool_pre_ping=True,   # check the connection before using it
+    pool_recycle=3600,    # recycle connections after 1h
+    echo=False,           # set True to see all queries in the terminal
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def get_db():
-    """Dependency FastAPI: apre una sessione, la passa, la chiude."""
+    """FastAPI dependency: opens a session, passes it on, closes it."""
     db = SessionLocal()
     try:
         yield db
@@ -26,7 +26,7 @@ def get_db():
 
 
 def check_connection() -> dict:
-    """Verifica che il DB sia raggiungibile e conta i componenti."""
+    """Checks that the DB is reachable and counts the components."""
     with engine.connect() as conn:
         version = conn.execute(text("SELECT VERSION()")).scalar()
         n_components = conn.execute(text("SELECT COUNT(*) FROM components")).scalar()

@@ -254,7 +254,7 @@ def save_fields(db: Session, component_id: int, fields: list):
 
 
 def get_description_suggestions(db: Session, category_id: int):
-    """Descrizioni già usate nella categoria, dalla più frequente alla meno."""
+    """Descriptions already used in the category, from most to least frequent."""
     rows = db.execute(text("""
         SELECT description, COUNT(*) AS n
         FROM components
@@ -274,9 +274,9 @@ def _distinct_column(db: Session, sql: str, category_id: int, limit: int = 200):
 
 def get_value_suggestions(db: Session, category_id: int):
     """
-    Valori già inseriti nella categoria per ogni campo del form, usati come
-    proposte in inserimento. Ordinati per frequenza: i valori più comuni
-    nella categoria compaiono per primi.
+    Values already entered in the category for each form field, used as
+    suggestions when inserting. Sorted by frequency: the most common values
+    in the category come first.
     """
     def col(expr, table_sql):
         return _distinct_column(db, f"""
@@ -321,7 +321,7 @@ def get_value_suggestions(db: Session, category_id: int):
               AND fl.field_value <> ''"""),
     }
 
-    # Campi personalizzati: { nome_campo: [valori usati] }
+    # Custom fields: { field_name: [values used] }
     rows = db.execute(text("""
         SELECT fl.field_name, fl.field_value, COUNT(*) AS n
         FROM fields fl
@@ -489,7 +489,7 @@ def list_categories(db: Session):
 
 
 def get_category_subtree(db: Session, category_id: int):
-    """Categoria + tutte le sue discendenti (match sul path, come nei filtri)."""
+    """Category + all its descendants (match on the path, as in the filters)."""
     return db.execute(text("""
         SELECT c.id, c.name, c.path, c.depth
         FROM categories c
@@ -501,7 +501,7 @@ def get_category_subtree(db: Session, category_id: int):
 
 
 def preview_category_delete(db: Session, category_id: int):
-    """Cosa verrebbe eliminato: sottocategorie e componenti coinvolti."""
+    """What would be deleted: subcategories and components involved."""
     subtree = [dict(r) for r in get_category_subtree(db, category_id)]
     if not subtree:
         return None
@@ -520,19 +520,19 @@ def preview_category_delete(db: Session, category_id: int):
         "category": root,
         "subcategories": [c for c in subtree if c["id"] != category_id],
         "component_count": len(comps),
-        "components": [dict(r) for r in comps][:50],   # anteprima limitata
+        "components": [dict(r) for r in comps][:50],   # limited preview
     }
 
 
 def delete_category_cascade(db: Session, category_id: int):
     """
-    Elimina la categoria, tutte le sue sottocategorie e tutti i componenti
-    che vi appartengono (con i relativi dati collegati). Operazione atomica.
+    Deletes the category, all its subcategories and all the components
+    belonging to them (with their linked data). Atomic operation.
     """
     subtree = get_category_subtree(db, category_id)
     if not subtree:
         return None
-    cat_ids = [r["id"] for r in subtree]          # già ordinate foglia → radice
+    cat_ids = [r["id"] for r in subtree]          # already sorted leaf → root
     root_path = next(r["path"] for r in subtree if r["id"] == category_id)
 
     exp = bindparam("ids", expanding=True)
@@ -543,8 +543,8 @@ def delete_category_cascade(db: Session, category_id: int):
 
     if comp_ids:
         cexp = bindparam("cids", expanding=True)
-        # Figli dei componenti: eliminati esplicitamente, senza dipendere
-        # dalla configurazione ON DELETE delle foreign key.
+        # Children of the components: deleted explicitly, without depending
+        # on the ON DELETE configuration of the foreign keys.
         db.execute(text("""
             DELETE sp FROM supplier_parts sp
             JOIN mpn m ON m.id = sp.mpn_id
@@ -558,7 +558,7 @@ def delete_category_cascade(db: Session, category_id: int):
             "DELETE FROM components WHERE id IN :cids"
         ).bindparams(bindparam("cids", expanding=True)), {"cids": comp_ids})
 
-    # Categorie: dalla più profonda alla radice, così nessun parent_id resta orfano
+    # Categories: from the deepest to the root, so no parent_id is left orphaned
     db.execute(text(
         "DELETE FROM categories WHERE id IN :ids"
     ).bindparams(bindparam("ids", expanding=True)), {"ids": cat_ids})
@@ -612,7 +612,7 @@ def list_currencies(db: Session):
     )).mappings().all()]
 
 
-# ── Componenti incompleti (symbol / footprint da definire) ──
+# ── Incomplete components (symbol / footprint to be defined) ──
 
 _HAS_SYMBOL = "EXISTS (SELECT 1 FROM symbols s WHERE s.component_id = c.id AND s.is_preferred = 1)"
 _HAS_FOOTPRINT = "EXISTS (SELECT 1 FROM footprints f WHERE f.component_id = c.id AND f.is_preferred = 1)"
@@ -627,7 +627,7 @@ def _pending_condition(missing: str) -> str:
 
 
 def list_pending_components(db: Session, missing: str = "any", category_id: int | None = None):
-    """Componenti senza symbol e/o footprint preferito."""
+    """Components without a preferred symbol and/or footprint."""
     sql = f"""
         SELECT
             c.id,
@@ -675,7 +675,7 @@ def count_pending_components(db: Session) -> dict:
 
 
 def set_kicad_ref(db: Session, component_id: int, table: str, lib: str, name: str):
-    """Imposta (o aggiorna) il symbol/footprint preferito di un componente. Non fa commit."""
+    """Sets (or updates) a component's preferred symbol/footprint. Does not commit."""
     assert table in ("symbols", "footprints")
     existing = db.execute(text(
         f"SELECT id FROM {table} WHERE component_id = :cid AND is_preferred = 1"
@@ -691,7 +691,7 @@ def set_kicad_ref(db: Session, component_id: int, table: str, lib: str, name: st
 
 
 def kicad_ref_exists(db: Session, table: str, lib: str, name: str) -> bool:
-    """True se il riferimento lib:name è già usato da almeno un componente."""
+    """True if the lib:name reference is already used by at least one component."""
     assert table in ("symbols", "footprints")
     return db.execute(text(
         f"SELECT 1 FROM {table} WHERE lib = :lib AND name = :name LIMIT 1"

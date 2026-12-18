@@ -13,7 +13,7 @@ ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    drafts.ensure_drafts_table()      # crea component_drafts se manca
+    drafts.ensure_drafts_table()      # creates component_drafts if missing
     yield
 
 

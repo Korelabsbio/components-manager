@@ -1,18 +1,18 @@
 """
-Bozze di inserimento componenti (usate dal server MCP).
+Component insertion drafts (used by the MCP server).
 
-Flusso:
-  1. POST   /api/drafts               -> valida le righe e salva la bozza; NON scrive componenti
-  2. GET    /api/drafts/{id}          -> rilegge l'anteprima
-  3. POST   /api/drafts/{id}/commit   -> inserisce solo le righe indicate, in un'unica transazione
-  4. DELETE /api/drafts/{id}          -> scarta la bozza
+Flow:
+  1. POST   /api/drafts               -> validates the rows and saves the draft; does NOT write components
+  2. GET    /api/drafts/{id}          -> rereads the preview
+  3. POST   /api/drafts/{id}/commit   -> inserts only the given rows, in a single transaction
+  4. DELETE /api/drafts/{id}          -> discards the draft
 
-Garanzie:
-  - si possono inserire solo righe presenti in una bozza aperta e non scaduta;
-  - si possono inserire solo righe con stato 'new' o 'warning';
-  - al commit le righe vengono rivalidate (il DB può essere cambiato nel frattempo):
-    se una non è più valida non viene scritto nulla;
-  - una bozza si può confermare una sola volta (lock FOR UPDATE + stato 'committed').
+Guarantees:
+  - only rows present in an open, unexpired draft can be inserted;
+  - only rows with status 'new' or 'warning' can be inserted;
+  - on commit the rows are revalidated (the DB may have changed in the meantime):
+    if one is no longer valid nothing is written;
+  - a draft can be confirmed only once (FOR UPDATE lock + status 'committed').
 """
 import json
 import uuid
@@ -35,7 +35,7 @@ router = APIRouter(tags=["drafts"])
 COMMITTABLE = ("new", "warning")
 
 
-# ── Tabella ──
+# ── Table ──
 
 DDL = """
 CREATE TABLE IF NOT EXISTS component_drafts (
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS component_drafts (
 
 
 def ensure_drafts_table():
-    """Crea la tabella se manca e rimuove le bozze chiuse o scadute da più di 7 giorni."""
+    """Creates the table if missing and removes drafts closed or expired more than 7 days ago."""
     with engine.begin() as conn:
         conn.execute(text(DDL))
         conn.execute(text(
@@ -63,11 +63,11 @@ def ensure_drafts_table():
 
 
 def _now() -> datetime:
-    # DATETIME senza fuso: tutto in UTC
+    # DATETIME without time zone: everything in UTC
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-# ── Modelli ──
+# ── Models ──
 
 class DraftField(BaseModel):
     field_name: str
@@ -82,11 +82,11 @@ class DraftComponentIn(BaseModel):
     manufacturer: str = ""
     mpn: str = ""
     datasheet: str = ""
-    symbol: str | None = None          # None / "" / TBD_LABEL = da definire
+    symbol: str | None = None          # None / "" / TBD_LABEL = to be defined
     footprint: str | None = None
     kicad_symbol_value: str = ""
     fields: list[DraftField] = []
-    source: str = ""                   # da dove l'agente ha preso i dati (solo anteprima)
+    source: str = ""                   # where the agent took the data from (preview only)
 
 
 class DraftCreate(BaseModel):
@@ -98,7 +98,7 @@ class DraftCommit(BaseModel):
     rows: list[int] = Field(min_length=1)
 
 
-# ── Validazione ──
+# ── Validation ──
 
 def _msg(code: str, text_: str) -> dict:
     return {"code": code, "text": text_}
@@ -127,7 +127,7 @@ def _normalize(c: DraftComponentIn) -> dict:
 
 
 def _validate_row(db: Session, data: dict, seen: dict, index: int) -> tuple[str, list, list, int | None]:
-    """Ritorna (status, errors, warnings, existing_id)."""
+    """Returns (status, errors, warnings, existing_id)."""
     errors, warnings = [], []
     existing_id = None
 
@@ -250,7 +250,7 @@ def _load(db: Session, draft_id: str, user: dict, for_update: bool = False):
     return row
 
 
-# ── Endpoint ──
+# ── Endpoints ──
 
 @router.post("/drafts", status_code=201)
 def create_draft(req: DraftCreate, db: Session = Depends(get_db), user: dict = Depends(require_write)):
@@ -298,7 +298,7 @@ def commit_draft(draft_id: str, req: DraftCommit, db: Session = Depends(get_db),
         raise HTTPException(status_code=400,
                             detail=f"Righe non inseribili (errore o duplicato): {not_ok}")
 
-    # Rivalidazione: il DB può essere cambiato dopo la creazione della bozza
+    # Revalidation: the DB may have changed after the draft was created
     fresh = _build_rows(db, [dict(rows[i]["data"]) for i in selected])
     changed = [
         {"row": i, "status": f["status"], "errors": f["errors"]}
@@ -326,7 +326,7 @@ def commit_draft(draft_id: str, req: DraftCommit, db: Session = Depends(get_db),
                 "manufacturer": d["manufacturer"],
                 "mpn": d["mpn"],
                 "datasheet": d["datasheet"],
-                "symbol": d["symbol"],          # "" = da definire: nessuna riga
+                "symbol": d["symbol"],          # "" = to be defined: no row
                 "footprint": d["footprint"],
                 "fields": fields,
             }, commit=False)

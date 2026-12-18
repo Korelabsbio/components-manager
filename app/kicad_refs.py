@@ -1,8 +1,8 @@
 """
-Parsing dei riferimenti KiCad nel formato "Libreria:Nome".
+Parsing of KiCad references in the "Library:Name" format.
 
-Un valore vuoto, None o uguale (senza distinzione maiuscole) a TBD_LABEL
-significa "da definire": nel DB non viene scritta nessuna riga.
+An empty value, None, or one equal (case-insensitive) to TBD_LABEL
+means "to be defined": no row is written to the DB.
 """
 from app.constants import TBD_LABEL
 
@@ -17,8 +17,8 @@ def is_tbd(value: str | None) -> bool:
 
 def parse_kicad_ref(value: str | None) -> tuple[str, str] | None:
     """
-    Ritorna (lib, name), oppure None se il riferimento è da definire.
-    Solleva KicadRefError se il formato non è "Libreria:Nome".
+    Returns (lib, name), or None if the reference is to be defined.
+    Raises KicadRefError if the format is not "Library:Name".
     """
     if is_tbd(value):
         return None

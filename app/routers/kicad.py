@@ -95,8 +95,8 @@ def generate_kicad_dbl(db: Session = Depends(get_db), user: dict = Depends(get_c
         properties = {}
         if "Description" in col_names:
             properties["ki_description"] = "Description"
-            # KiCad 9+: 'description' popola il campo Description del simbolo,
-            # 'ki_description' resta per compatibilità con le versioni precedenti
+            # KiCad 9+: 'description' fills the symbol's Description field,
+            # 'ki_description' stays for compatibility with earlier versions
             properties["description"] = "Description"
         if "Keywords" in col_names:
             properties["ki_keywords"] = "Keywords"
@@ -329,7 +329,7 @@ def update_stored_procedures(db: Session = Depends(get_db), user: dict = Depends
 
 @router.get("/kicad/dbl-settings")
 def get_dbl_settings(user: dict = Depends(get_current_user)):
-    """Impostazioni salvate usate per generare il .kicad_dbl."""
+    """Saved settings used to generate the .kicad_dbl."""
     cfg = settings_store.get_dbl_settings()
     if user["role"] != "admin":
         cfg["source"] = {**cfg["source"], "password": ""}
@@ -341,7 +341,7 @@ def update_dbl_settings(
     payload: dict = Body(...),
     user: dict = Depends(require_admin),
 ):
-    """Salva su file le impostazioni della sorgente ODBC (persistono ai riavvii)."""
+    """Saves the ODBC source settings to file (they persist across restarts)."""
     return settings_store.save_dbl_settings(
         source=payload.get("source") or {},
         name=payload.get("name"),

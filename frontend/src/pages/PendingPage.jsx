@@ -14,7 +14,7 @@ import { api } from '../api'
 import { useT } from '../i18n'
 import { TBD_LABEL } from '../constants'
 
-// "Libreria:Nome" con libreria e nome non vuoti
+// "Library:Name" with non-empty library and name
 const isValidRef = (v) => {
   const i = v.indexOf(':')
   return i > 0 && v.slice(i + 1).trim() !== ''
@@ -67,14 +67,14 @@ export default function PendingPage({ showToast, user, onPendingChanged }) {
 
   useEffect(() => { load() }, [load])
 
-  // Proposte di symbol/footprint dai valori già usati nella stessa categoria
+  // Symbol/footprint suggestions from the values already used in the same category
   const ensureSuggestions = async (categoryId) => {
     if (suggestions[categoryId] || loadingCats.current.has(categoryId)) return
     loadingCats.current.add(categoryId)
     try {
       const s = await api.getCategorySuggestions(categoryId)
       setSuggestions(prev => ({ ...prev, [categoryId]: { symbol: s.symbol || [], footprint: s.footprint || [] } }))
-    } catch { /* le proposte sono facoltative */ }
+    } catch { /* the suggestions are optional */ }
     loadingCats.current.delete(categoryId)
   }
 
