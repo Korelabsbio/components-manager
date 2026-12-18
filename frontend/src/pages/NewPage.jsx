@@ -4,8 +4,7 @@ import {
   Card, CardContent, Typography, Button, Box, Tabs, Tab, TextField,
   Table, TableHead, TableRow, TableCell, TableBody, Divider,
   Breadcrumbs, Link, Chip, IconButton, Tooltip, Alert,
-  Autocomplete, Select, MenuItem, FormControl, InputLabel,
-  List, ListItemButton, ListItemText,
+  Autocomplete, Select, MenuItem, FormControl,
 } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
@@ -17,7 +16,9 @@ import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
 import CloseIcon from '@mui/icons-material/Close'
 import CheckIcon from '@mui/icons-material/Check'
+import CategoryMegaMenu from '../components/CategoryMegaMenu'
 import { api } from '../api'
+import { useT } from '../i18n'
 
 /* ─── Helpers ─── */
 function TabPanel({ children, value, index }) {
@@ -46,6 +47,7 @@ const GREEN_HOVER = '#047857'
 
 export default function NewPage({ showToast }) {
   const navigate = useNavigate()
+  const t = useT()
   const [tab, setTab] = useState(0)
 
   // Lookups
@@ -64,6 +66,9 @@ export default function NewPage({ showToast }) {
     symbol: '', footprint: '',
   })
   const [createdId, setCreatedId] = useState(null)
+  // Suggerimenti descrizione dalla categoria selezionata (inserimento uniforme)
+  const [descSuggestions, setDescSuggestions] = useState([])
+  const [sugg, setSugg] = useState({})   // valori già usati nella categoria, per campo
 
   // Tab 2: Fields
   const [kicadValue, setKicadValue] = useState('')
@@ -98,6 +103,27 @@ export default function NewPage({ showToast }) {
 
   const selectedCat = categories.find(c => c.id === selectedCatId)
 
+  // Nomi campo proposti: quelli già presenti nella categoria (endpoint dedicato
+  // + chiavi dei valori aggregati), senza duplicati
+  const fieldNameOptions = Array.from(new Set([
+    ...(fieldSuggestions || []),
+    ...Object.keys(sugg.fields || {}),
+  ])).sort()
+  // Valori già usati per un dato nome campo nella categoria
+  const valueOptions = (name) => (sugg.fields || {})[name] || []
+
+  // Al cambio categoria ricarico i suggerimenti di descrizione.
+  // Errore/404 → lista vuota, non blocca il form.
+  useEffect(() => {
+    if (!selectedCatId) { setDescSuggestions([]); setSugg({}); return }
+    api.getCategorySuggestions(selectedCatId)
+      .then(s => {
+        setSugg(s || {})
+        setDescSuggestions(Array.isArray(s?.description) ? s.description : [])
+      })
+      .catch(() => { setSugg({}); setDescSuggestions([]) })
+  }, [selectedCatId])
+
   // ── Tab 0: Select / create category → go to Tab 1 ──
   const handleCatNext = async () => {
     if (newCatPath.trim()) {
@@ -107,14 +133,14 @@ export default function NewPage({ showToast }) {
         const cats = await api.getCategories()
         setCategories(cats)
         setNewCatPath('')
-        showToast('Categoria creata')
+        showToast(t('new.toast_cat_created'))
       } catch (e) {
         showToast(e.message, 'error')
         return
       }
     }
     if (!selectedCatId) {
-      showToast('Seleziona una categoria', 'error')
+      showToast(t('new.err_select_category'), 'error')
       return
     }
     setTab(1)
@@ -123,11 +149,11 @@ export default function NewPage({ showToast }) {
   // ── Tab 1: Create component → go to Tab 2 ──
   const handleCreateComponent = async () => {
     if (!form.description.trim()) {
-      showToast('Description è obbligatorio', 'error')
+      showToast(t('edit.err_description_required'), 'error')
       return
     }
     if (!form.manufacturer.trim() || !form.mpn.trim()) {
-      showToast('Manufacturer e MPN sono obbligatori', 'error')
+      showToast(t('edit.err_mpn_required'), 'error')
       return
     }
     try {
@@ -140,7 +166,7 @@ export default function NewPage({ showToast }) {
       }
       const res = await api.createComponent(data)
       setCreatedId(res.id)
-      showToast('Componente creato')
+      showToast(t('new.toast_comp_created'))
 
       // Load field suggestions for category
       try {
@@ -163,7 +189,7 @@ export default function NewPage({ showToast }) {
         ...fields.filter(f => f.field_name.trim() && f.field_value.trim()),
       ]
       await api.saveFields(createdId, allFields)
-      showToast('Fields salvati')
+      showToast(t('new.toast_fields_saved'))
 
       // Load mpns for tab 3
       const mpnData = await api.getMpns(createdId)
@@ -197,11 +223,11 @@ export default function NewPage({ showToast }) {
 
   const handleAddMpn = async () => {
     if (!newMpn.manufacturer.trim() || !newMpn.mpn_code.trim()) {
-      showToast('Manufacturer e MPN sono obbligatori', 'error'); return
+      showToast(t('edit.err_mpn_required'), 'error'); return
     }
     try {
       await api.addMpn(createdId, newMpn)
-      showToast('MPN aggiunto')
+      showToast(t('edit.toast_mpn_added'))
       setAddingMpn(false)
       setNewMpn({ manufacturer: '', mpn_code: '', datasheet: '' })
       await reloadMpnSupp()
@@ -211,7 +237,7 @@ export default function NewPage({ showToast }) {
   const handleUpdateMpn = async (mpnId) => {
     try {
       await api.updateMpn(mpnId, mpnForm)
-      showToast('MPN aggiornato')
+      showToast(t('edit.toast_mpn_updated'))
       setEditingMpn(null)
       await reloadMpnSupp()
     } catch (e) { showToast(e.message, 'error') }
@@ -220,7 +246,7 @@ export default function NewPage({ showToast }) {
   const handleDeleteMpn = async (mpnId) => {
     try {
       await api.deleteMpn(mpnId)
-      showToast('MPN eliminato')
+      showToast(t('edit.toast_mpn_deleted'))
       await reloadMpnSupp()
     } catch (e) { showToast(e.message, 'error') }
   }
@@ -228,14 +254,14 @@ export default function NewPage({ showToast }) {
   const handleSetPreferred = async (mpnId) => {
     try {
       await api.setPreferred(createdId, mpnId)
-      showToast('Preferred aggiornato')
+      showToast(t('edit.toast_preferred_updated'))
       await reloadMpnSupp()
     } catch (e) { showToast(e.message, 'error') }
   }
 
   const handleAddSupp = async () => {
     if (!newSupp.supplier_name.trim() || !newSupp.mpn_id) {
-      showToast('Supplier e MPN di riferimento sono obbligatori', 'error'); return
+      showToast(t('edit.err_supp_required'), 'error'); return
     }
     try {
       await api.addSupplierPart({
@@ -243,7 +269,7 @@ export default function NewPage({ showToast }) {
         price: newSupp.price ? parseFloat(newSupp.price) : null,
         stock: newSupp.stock ? parseInt(newSupp.stock) : null,
       })
-      showToast('Supplier aggiunto')
+      showToast(t('edit.toast_supp_added'))
       setAddingSupp(false)
       setNewSupp({ mpn_id: '', supplier_name: '', supplier_code: '', price: '', stock: '', currency: 'EUR' })
       await reloadMpnSupp()
@@ -257,7 +283,7 @@ export default function NewPage({ showToast }) {
         price: suppForm.price ? parseFloat(suppForm.price) : null,
         stock: suppForm.stock ? parseInt(suppForm.stock) : null,
       })
-      showToast('Supplier aggiornato')
+      showToast(t('edit.toast_supp_updated'))
       setEditingSupp(null)
       await reloadMpnSupp()
     } catch (e) { showToast(e.message, 'error') }
@@ -266,7 +292,7 @@ export default function NewPage({ showToast }) {
   const handleDeleteSupp = async (partId) => {
     try {
       await api.deleteSupplierPart(partId)
-      showToast('Supplier eliminato')
+      showToast(t('edit.toast_supp_deleted'))
       await reloadMpnSupp()
     } catch (e) { showToast(e.message, 'error') }
   }
@@ -276,8 +302,8 @@ export default function NewPage({ showToast }) {
   return (
     <>
       <Breadcrumbs sx={{ mb: 2, fontSize: 13 }}>
-        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/')}>Componenti</Link>
-        <Typography color="text.primary" fontSize={13}>Nuovo componente</Typography>
+        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/')}>{t('nav.components')}</Link>
+        <Typography color="text.primary" fontSize={13}>{t('list.new_component')}</Typography>
       </Breadcrumbs>
 
       <Card>
@@ -296,10 +322,10 @@ export default function NewPage({ showToast }) {
             '& .MuiTabs-indicator': { backgroundColor: GREEN },
           }}
         >
-          <Tab label="Categoria" />
-          <Tab label="Componente" disabled={!selectedCatId} />
-          <Tab label="Fields" disabled={!createdId} />
-          <Tab label="MPN e Suppliers" disabled={!createdId} />
+          <Tab label={t('col.category')} />
+          <Tab label={t('edit.tab_component')} disabled={!selectedCatId} />
+          <Tab label={t('detail.section_fields')} disabled={!createdId} />
+          <Tab label={t('edit.tab_mpn_suppliers')} disabled={!createdId} />
         </Tabs>
 
         <CardContent>
@@ -308,39 +334,21 @@ export default function NewPage({ showToast }) {
               ════════════════════════════════════════ */}
           <TabPanel value={tab} index={0}>
             <Typography sx={{ color: '#64748b', fontSize: 14, mb: 3 }}>
-              Seleziona una categoria esistente oppure digita un nuovo path per crearne una.
+              {t('new.cat_intro')}
             </Typography>
 
-            <FormControl fullWidth size="small" sx={{ mb: 2 }}>
-              <InputLabel>Categoria esistente</InputLabel>
-              <Select value={selectedCatId || ''} onChange={e => setSelectedCatId(e.target.value)} label="Categoria esistente">
-                {categories.map(c => (
-                  <MenuItem key={c.id} value={c.id}>{'  '.repeat(c.depth)}{c.path}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <Box sx={{ mb: 3 }}>
+              <CategoryMegaMenu
+                categories={categories}
+                value={selectedCatId}
+                label={t('new.existing_category')}
+                onChange={cat => setSelectedCatId(cat ? cat.id : null)}
+              />
+            </Box>
 
-            <Card variant="outlined" sx={{ mb: 3, maxHeight: 220, overflow: 'auto' }}>
-              <List dense disablePadding>
-                {categories.map(c => (
-                  <ListItemButton key={c.id} selected={selectedCatId === c.id}
-                    onClick={() => setSelectedCatId(c.id)}
-                    sx={{ pl: 2 + c.depth * 2.5,
-                      '&.Mui-selected': { bgcolor: '#eff6ff', color: '#1d4ed8' },
-                    }}>
-                    <ListItemText
-                      primary={<Typography sx={{ fontSize: 13, fontWeight: c.depth === 0 ? 600 : 400 }}>
-                        {c.depth > 0 && <span style={{ color: '#cbd5e1', marginRight: 4 }}>└</span>}{c.path}
-                      </Typography>}
-                    />
-                  </ListItemButton>
-                ))}
-              </List>
-            </Card>
-
-            <Section label="Oppure crea nuova" />
-            <TextField fullWidth size="small" label="Nuova categoria (path con separatore /)"
-              placeholder="Es. Passive/Capacitors/SMD/0201"
+            <Section label={t('new.or_create_new')} />
+            <TextField fullWidth size="small" label={t('new.new_category_label')}
+              placeholder={t('new.new_category_ph')}
               value={newCatPath} onChange={e => setNewCatPath(e.target.value)}
               sx={{ mb: 3 }} />
 
@@ -348,7 +356,7 @@ export default function NewPage({ showToast }) {
               <Button variant="contained" endIcon={<ArrowForwardIcon />}
                 sx={{ bgcolor: GREEN, '&:hover': { bgcolor: GREEN_HOVER } }}
                 onClick={handleCatNext}>
-                Avanti
+                {t('new.next')}
               </Button>
             </Box>
           </TabPanel>
@@ -358,44 +366,70 @@ export default function NewPage({ showToast }) {
               ════════════════════════════════════════ */}
           <TabPanel value={tab} index={1}>
             <InfoBar>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>Categoria</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>{t('col.category')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{selectedCat?.path}</Typography>
             </InfoBar>
 
-            <TextField label="Description" required fullWidth size="small" sx={{ mb: 2.5 }}
-              value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-            <TextField label="Description long" fullWidth size="small" multiline rows={3} sx={{ mb: 2.5 }}
-              value={form.description_long} onChange={e => setForm(f => ({ ...f, description_long: e.target.value }))} />
-            <TextField label="Keywords" fullWidth size="small" sx={{ mb: 2.5 }}
-              value={form.keywords} onChange={e => setForm(f => ({ ...f, keywords: e.target.value }))} />
+            <Autocomplete freeSolo fullWidth size="small" sx={{ mb: 2.5 }}
+              options={descSuggestions}
+              value={form.description}
+              onInputChange={(_, v) => setForm(f => ({ ...f, description: v }))}
+              renderInput={(p) => (
+                <TextField {...p} label={t('col.description')} required
+                  helperText={descSuggestions.length
+                    ? t('new.desc_helper')
+                    : ''} />
+              )} />
+            <Autocomplete freeSolo fullWidth size="small" sx={{ mb: 2.5 }}
+              options={sugg.description_long || []}
+              value={form.description_long}
+              onInputChange={(_, v) => setForm(f => ({ ...f, description_long: v }))}
+              renderInput={(p) => <TextField {...p} label={t('detail.f_description_long')} multiline rows={3} />} />
+            <Autocomplete freeSolo fullWidth size="small" sx={{ mb: 2.5 }}
+              options={sugg.keywords || []}
+              value={form.keywords}
+              onInputChange={(_, v) => setForm(f => ({ ...f, keywords: v }))}
+              renderInput={(p) => <TextField {...p} label={t('detail.f_keywords')} />} />
 
-            <Section label="MPN principale (preferred)" />
+            <Section label={t('edit.section_main_mpn')} />
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 2.5 }}>
-              <Autocomplete freeSolo size="small" options={manufacturers.map(m => m.name)}
+              <Autocomplete freeSolo size="small"
+                options={[
+                  ...(sugg.manufacturer || []),
+                  ...manufacturers.map(m => m.name).filter(n => !(sugg.manufacturer || []).includes(n)),
+                ]}
+                groupBy={(o) => (sugg.manufacturer || []).includes(o) ? t('new.sugg_in_category') : t('new.sugg_all')}
                 value={form.manufacturer}
                 onInputChange={(_, v) => setForm(f => ({ ...f, manufacturer: v }))}
-                renderInput={(p) => <TextField {...p} label="Manufacturer" required />} />
+                renderInput={(p) => <TextField {...p} label={t('col.manufacturer')} required />} />
               <TextField label="MPN" required size="small"
                 value={form.mpn} onChange={e => setForm(f => ({ ...f, mpn: e.target.value }))} />
             </Box>
-            <TextField label="Datasheet URL" fullWidth size="small" sx={{ mb: 2.5 }}
-              value={form.datasheet} onChange={e => setForm(f => ({ ...f, datasheet: e.target.value }))} />
+            <Autocomplete freeSolo fullWidth size="small" sx={{ mb: 2.5 }}
+              options={sugg.datasheet || []}
+              value={form.datasheet}
+              onInputChange={(_, v) => setForm(f => ({ ...f, datasheet: v }))}
+              renderInput={(p) => <TextField {...p} label={t('edit.datasheet_url')} />} />
 
-            <Section label="KiCad (opzionali)" />
+            <Section label={t('new.kicad_optional')} />
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
-              <TextField label="Symbol (lib:name)" size="small"
-                value={form.symbol} onChange={e => setForm(f => ({ ...f, symbol: e.target.value }))} />
-              <TextField label="Footprint (lib:name)" size="small"
-                value={form.footprint} onChange={e => setForm(f => ({ ...f, footprint: e.target.value }))} />
+              <Autocomplete freeSolo size="small" options={sugg.symbol || []}
+                value={form.symbol}
+                onInputChange={(_, v) => setForm(f => ({ ...f, symbol: v }))}
+                renderInput={(p) => <TextField {...p} label="Symbol (lib:name)" />} />
+              <Autocomplete freeSolo size="small" options={sugg.footprint || []}
+                value={form.footprint}
+                onInputChange={(_, v) => setForm(f => ({ ...f, footprint: v }))}
+                renderInput={(p) => <TextField {...p} label="Footprint (lib:name)" />} />
             </Box>
 
             <Divider sx={{ mb: 2 }} />
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5 }}>
-              <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => setTab(0)}>Indietro</Button>
+              <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => setTab(0)}>{t('common.back')}</Button>
               <Button variant="contained" endIcon={<ArrowForwardIcon />}
                 sx={{ bgcolor: GREEN, '&:hover': { bgcolor: GREEN_HOVER } }}
                 onClick={handleCreateComponent}>
-                Crea componente
+                {t('new.create_component')}
               </Button>
             </Box>
           </TabPanel>
@@ -405,11 +439,11 @@ export default function NewPage({ showToast }) {
               ════════════════════════════════════════ */}
           <TabPanel value={tab} index={2}>
             <InfoBar>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>Categoria</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>{t('col.category')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{selectedCat?.path}</Typography>
               <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 2 }}>ID</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{createdId}</Typography>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 2 }}>Description</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 2 }}>{t('col.description')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{form.description}</Typography>
             </InfoBar>
 
@@ -419,22 +453,25 @@ export default function NewPage({ showToast }) {
                 <Typography sx={{ fontSize: 12, fontWeight: 700, color: GREEN, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Kicad_symbol_value
                 </Typography>
-                <Chip label="Value sul simbolo" size="small" sx={{ bgcolor: GREEN, color: '#fff', fontSize: 10, height: 20 }} />
+                <Chip label={t('edit.value_on_symbol')} size="small" sx={{ bgcolor: GREEN, color: '#fff', fontSize: 10, height: 20 }} />
               </Box>
               <Typography sx={{ fontSize: 12, color: GREEN, mb: 1.5 }}>
-                Questo valore apparirà come "Value" sul simbolo nello schematico KiCad.
+                {t('edit.kicad_value_hint')}
               </Typography>
-              <TextField fullWidth size="small" value={kicadValue}
-                onChange={e => setKicadValue(e.target.value)}
-                placeholder="Es. 10k, 100nF, STM32F103C8T6..."
-                sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#fff', '& fieldset': { borderColor: '#a7f3d0' } } }} />
+              <Autocomplete freeSolo fullWidth size="small" options={sugg.kicad_value || []}
+                value={kicadValue}
+                onInputChange={(_, v) => setKicadValue(v)}
+                renderInput={(p) => (
+                  <TextField {...p} placeholder={t('edit.kicad_value_ph')}
+                    sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#fff', '& fieldset': { borderColor: '#a7f3d0' } } }} />
+                )} />
             </Box>
 
-            <Section label="Proprietà custom" />
+            <Section label={t('edit.section_custom_props')} />
 
             {fieldSuggestions.length > 0 && (
               <Alert severity="success" sx={{ mb: 2, fontSize: 12 }}>
-                I campi sono suggeriti dalla categoria (presenti in altri componenti della stessa categoria).
+                {t('new.fields_suggested_hint')}
               </Alert>
             )}
 
@@ -445,27 +482,40 @@ export default function NewPage({ showToast }) {
             </Box>
             {fields.map((f, i) => (
               <Box key={i} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 40px', gap: 1.5, mb: 1.5, alignItems: 'center' }}>
-                <TextField size="small" value={f.field_name}
-                  onChange={e => updateField(i, 'field_name', e.target.value)}
-                  sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#eff6ff' } }} />
-                <TextField size="small" value={f.field_value} placeholder="da compilare..."
-                  onChange={e => updateField(i, 'field_value', e.target.value)} />
+                <Autocomplete freeSolo size="small" options={fieldNameOptions}
+                  value={f.field_name}
+                  onInputChange={(_, v) => updateField(i, 'field_name', v)}
+                  renderInput={(p) => (
+                    <TextField {...p} sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#eff6ff' } }} />
+                  )} />
+                <Autocomplete freeSolo size="small" options={valueOptions(f.field_name)}
+                  value={f.field_value}
+                  onInputChange={(_, v) => updateField(i, 'field_value', v)}
+                  renderInput={(p) => <TextField {...p} placeholder={t('new.to_fill_ph')} />} />
                 <IconButton size="small" color="error" onClick={() => removeField(i)}>
                   <DeleteIcon fontSize="small" />
                 </IconButton>
               </Box>
             ))}
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 40px', gap: 1.5, mb: 2, alignItems: 'center' }}>
-              <TextField size="small" placeholder="Nuovo campo..." value={newFieldName}
-                onChange={e => setNewFieldName(e.target.value)}
-                sx={{ '& .MuiOutlinedInput-root': { '& fieldset': { borderStyle: 'dashed' } } }} />
-              <TextField size="small" placeholder="Valore..." value={newFieldValue}
-                onChange={e => setNewFieldValue(e.target.value)}
-                sx={{ '& .MuiOutlinedInput-root': { '& fieldset': { borderStyle: 'dashed' } } }} />
+              <Autocomplete freeSolo size="small" options={fieldNameOptions}
+                value={newFieldName}
+                onInputChange={(_, v) => setNewFieldName(v)}
+                renderInput={(p) => (
+                  <TextField {...p} placeholder={t('edit.new_field_ph')}
+                    sx={{ '& .MuiOutlinedInput-root': { '& fieldset': { borderStyle: 'dashed' } } }} />
+                )} />
+              <Autocomplete freeSolo size="small" options={valueOptions(newFieldName)}
+                value={newFieldValue}
+                onInputChange={(_, v) => setNewFieldValue(v)}
+                renderInput={(p) => (
+                  <TextField {...p} placeholder={t('edit.value_ph')}
+                    sx={{ '& .MuiOutlinedInput-root': { '& fieldset': { borderStyle: 'dashed' } } }} />
+                )} />
               <span />
             </Box>
             <Button startIcon={<AddIcon />} onClick={addField} sx={{ color: GREEN, mb: 3 }}>
-              Aggiungi field
+              {t('edit.add_field')}
             </Button>
 
             <Divider sx={{ mb: 2 }} />
@@ -473,7 +523,7 @@ export default function NewPage({ showToast }) {
               <Button variant="contained" endIcon={<ArrowForwardIcon />}
                 sx={{ bgcolor: GREEN, '&:hover': { bgcolor: GREEN_HOVER } }}
                 onClick={handleSaveFields}>
-                Salva e continua
+                {t('new.save_continue')}
               </Button>
             </Box>
           </TabPanel>
@@ -483,21 +533,21 @@ export default function NewPage({ showToast }) {
               ════════════════════════════════════════ */}
           <TabPanel value={tab} index={3}>
             <InfoBar>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>Componente:</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>{t('edit.component_label')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>ID {createdId} — {form.description}</Typography>
               <Chip label={selectedCat?.path} size="small" variant="outlined" sx={{ ml: 'auto' }} />
             </InfoBar>
 
             {/* MPN Table */}
-            <Section label="Manufacturer Part Numbers" />
+            <Section label={t('detail.section_mpns')} />
             <Table size="small" sx={{ mb: 1 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>Manufacturer</TableCell>
+                  <TableCell>{t('col.manufacturer')}</TableCell>
                   <TableCell>MPN</TableCell>
                   <TableCell>Datasheet</TableCell>
-                  <TableCell align="center" sx={{ width: 60 }}>Pref.</TableCell>
-                  <TableCell align="center" sx={{ width: 90 }}>Azioni</TableCell>
+                  <TableCell align="center" sx={{ width: 60 }}>{t('detail.th_preferred')}</TableCell>
+                  <TableCell align="center" sx={{ width: 90 }}>{t('users.actions')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -530,7 +580,7 @@ export default function NewPage({ showToast }) {
                         <TableCell align="center">
                           {m.preferred
                             ? <StarIcon sx={{ color: '#f59e0b', fontSize: 18 }} />
-                            : <Tooltip title="Imposta come preferred"><IconButton size="small" onClick={() => handleSetPreferred(m.id)}>
+                            : <Tooltip title={t('edit.set_preferred')}><IconButton size="small" onClick={() => handleSetPreferred(m.id)}>
                                 <StarBorderIcon sx={{ color: '#cbd5e1', fontSize: 18 }} /></IconButton></Tooltip>}
                         </TableCell>
                         <TableCell align="center">
@@ -556,11 +606,11 @@ export default function NewPage({ showToast }) {
                       <Autocomplete freeSolo size="small" options={manufacturers.map(x => x.name)}
                         value={newMpn.manufacturer}
                         onInputChange={(_, v) => setNewMpn(f => ({ ...f, manufacturer: v }))}
-                        renderInput={(p) => <TextField {...p} size="small" placeholder="Manufacturer" />} />
+                        renderInput={(p) => <TextField {...p} size="small" placeholder={t('col.manufacturer')} />} />
                     </TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="MPN code"
+                    <TableCell><TextField size="small" fullWidth placeholder={t('edit.mpn_code_ph')}
                       value={newMpn.mpn_code} onChange={e => setNewMpn(f => ({ ...f, mpn_code: e.target.value }))} /></TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="Datasheet URL"
+                    <TableCell><TextField size="small" fullWidth placeholder={t('edit.datasheet_url')}
                       value={newMpn.datasheet} onChange={e => setNewMpn(f => ({ ...f, datasheet: e.target.value }))} /></TableCell>
                     <TableCell />
                     <TableCell align="center">
@@ -572,26 +622,26 @@ export default function NewPage({ showToast }) {
               </TableBody>
             </Table>
             <Typography sx={{ fontSize: 11, color: '#94a3b8', mb: 1 }}>
-              Il primo MPN (da tab Componente) si modifica dalla tab Componente.
+              {t('edit.first_mpn_hint')}
             </Typography>
             {!addingMpn && (
               <Button startIcon={<AddIcon />} onClick={() => setAddingMpn(true)} sx={{ color: GREEN, mb: 4 }}>
-                Aggiungi MPN
+                {t('edit.add_mpn')}
               </Button>
             )}
 
             {/* Suppliers Table */}
-            <Section label="Suppliers" />
+            <Section label={t('detail.section_suppliers')} />
             <Table size="small" sx={{ mb: 1 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>MPN rif.</TableCell>
-                  <TableCell>Supplier</TableCell>
-                  <TableCell>Codice</TableCell>
-                  <TableCell>Prezzo</TableCell>
-                  <TableCell>Val.</TableCell>
+                  <TableCell>{t('detail.th_mpn_ref')}</TableCell>
+                  <TableCell>{t('detail.th_supplier')}</TableCell>
+                  <TableCell>{t('detail.th_code')}</TableCell>
+                  <TableCell>{t('detail.th_price')}</TableCell>
+                  <TableCell>{t('detail.th_currency')}</TableCell>
                   <TableCell align="right">Stock</TableCell>
-                  <TableCell align="center" sx={{ width: 90 }}>Azioni</TableCell>
+                  <TableCell align="center" sx={{ width: 90 }}>{t('users.actions')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -645,14 +695,14 @@ export default function NewPage({ showToast }) {
                     <TableCell>
                       <FormControl size="small" fullWidth>
                         <Select value={newSupp.mpn_id} onChange={e => setNewSupp(f => ({ ...f, mpn_id: e.target.value }))} displayEmpty>
-                          <MenuItem value="" disabled>MPN...</MenuItem>
+                          <MenuItem value="" disabled>{t('edit.mpn_select_ph')}</MenuItem>
                           {mpns.map(m => <MenuItem key={m.id} value={m.id}>{m.mpn_code}</MenuItem>)}
                         </Select>
                       </FormControl>
                     </TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="Supplier"
+                    <TableCell><TextField size="small" fullWidth placeholder={t('detail.th_supplier')}
                       value={newSupp.supplier_name} onChange={e => setNewSupp(f => ({ ...f, supplier_name: e.target.value }))} /></TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="Codice"
+                    <TableCell><TextField size="small" fullWidth placeholder={t('detail.th_code')}
                       value={newSupp.supplier_code} onChange={e => setNewSupp(f => ({ ...f, supplier_code: e.target.value }))} /></TableCell>
                     <TableCell><TextField size="small" type="number" placeholder="0.00"
                       value={newSupp.price} onChange={e => setNewSupp(f => ({ ...f, price: e.target.value }))} sx={{ width: 90 }} /></TableCell>
@@ -673,25 +723,25 @@ export default function NewPage({ showToast }) {
                   </TableRow>
                 )}
                 {!suppliers.length && !addingSupp && (
-                  <TableRow><TableCell colSpan={7} sx={{ textAlign: 'center', py: 3, color: '#94a3b8' }}>Nessun supplier ancora.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} sx={{ textAlign: 'center', py: 3, color: '#94a3b8' }}>{t('new.no_suppliers_yet')}</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>
             {!addingSupp && (
               <Button startIcon={<AddIcon />} onClick={() => setAddingSupp(true)} sx={{ color: GREEN, mb: 3 }}>
-                Aggiungi supplier
+                {t('edit.add_supplier')}
               </Button>
             )}
 
             <Divider sx={{ mb: 2 }} />
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5 }}>
               <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate('/')}>
-                Torna alla lista
+                {t('detail.back_to_list')}
               </Button>
               <Button variant="contained"
                 sx={{ bgcolor: GREEN, '&:hover': { bgcolor: GREEN_HOVER } }}
-                onClick={() => { showToast('Componente completato!'); navigate(`/components/${createdId}`) }}>
-                Completa
+                onClick={() => { showToast(t('new.toast_completed')); navigate(`/components/${createdId}`) }}>
+                {t('new.complete')}
               </Button>
             </Box>
           </TabPanel>

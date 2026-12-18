@@ -1,34 +1,39 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Card, CardContent, Typography, Button, TextField, Table, TableHead,
   TableRow, TableCell, TableBody, TableSortLabel, TablePagination,
   TableContainer, Chip, Box, InputAdornment, IconButton, Tooltip,
-  Drawer, Collapse, Badge,
+  Collapse, Checkbox, CircularProgress,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import SearchIcon from '@mui/icons-material/Search'
-import AccountTreeIcon from '@mui/icons-material/AccountTree'
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
-import FolderIcon from '@mui/icons-material/Folder'
-import FolderOpenIcon from '@mui/icons-material/FolderOpen'
-import CategoryIcon from '@mui/icons-material/Category'
 import ClearIcon from '@mui/icons-material/Clear'
+import TuneIcon from '@mui/icons-material/Tune'
+import DeleteForeverIcon from '@mui/icons-material/DeleteForever'
+import CategoryMegaMenu from '../components/CategoryMegaMenu'
+import DeleteCategoryDialog from '../components/DeleteCategoryDialog'
 import { api } from '../api'
+import { useT } from '../i18n'
 
+// labelKey = etichetta traducibile; label = token tecnico lasciato letterale
 const COLUMNS = [
   { id: 'id', label: 'ID', minWidth: 60 },
-  { id: 'category_path', label: 'Categoria', minWidth: 180 },
-  { id: 'description', label: 'Descrizione', minWidth: 250 },
+  { id: 'category_path', labelKey: 'col.category', minWidth: 180 },
+  { id: 'description', labelKey: 'col.description', minWidth: 250 },
   { id: 'mpn', label: 'MPN', minWidth: 160 },
-  { id: 'manufacturer', label: 'Produttore', minWidth: 150 },
+  { id: 'manufacturer', labelKey: 'col.manufacturer', minWidth: 150 },
   { id: 'symbol', label: 'Symbol', minWidth: 180 },
   { id: 'footprint', label: 'Footprint', minWidth: 220 },
 ]
 
 function descendingComparator(a, b, orderBy) {
+  // Colonne numeriche (ID): confronto numerico, altrimenti "9" verrebbe dopo "1000"
+  if (typeof a[orderBy] === 'number' && typeof b[orderBy] === 'number') {
+    return b[orderBy] - a[orderBy]
+  }
   const valA = (a[orderBy] || '').toString().toLowerCase()
   const valB = (b[orderBy] || '').toString().toLowerCase()
   if (valB < valA) return -1
@@ -41,374 +46,296 @@ function getComparator(order, orderBy) {
     : (a, b) => -descendingComparator(a, b, orderBy)
 }
 
-/* ── Build tree from flat categories ── */
-function buildTree(categories) {
-  const map = {}
-  const roots = []
-  // Init nodes
-  categories.forEach(c => {
-    map[c.id] = { ...c, children: [] }
-  })
-  // Link parent-child
-  categories.forEach(c => {
-    if (c.parent_id && map[c.parent_id]) {
-      map[c.parent_id].children.push(map[c.id])
-    } else {
-      roots.push(map[c.id])
-    }
-  })
-  return roots
-}
-
-/* ── Category tree node ── */
-function TreeNode({ node, depth, selectedId, onSelect, expanded, onToggle, componentCounts }) {
-  const hasChildren = node.children && node.children.length > 0
-  const isExpanded = expanded[node.id]
-  const isSelected = selectedId === node.id
-  const count = componentCounts[node.id] || 0
+function FilterColumn({ title, values, selected, onToggle }) {
+  const t = useT()
+  const [search, setSearch] = useState('')
+  const filtered = search
+    ? values.filter(v => v.value.toLowerCase().includes(search.toLowerCase()))
+    : values
+  const anySelected = Object.values(selected).some(Boolean)
 
   return (
-    <>
-      <Box
-        onClick={() => onSelect(node.id, node.path)}
-        sx={{
-          display: 'flex', alignItems: 'center', gap: 0.5,
-          pl: 1 + depth * 2, pr: 1, py: 0.6,
-          cursor: 'pointer', borderRadius: 1,
-          bgcolor: isSelected ? '#e0f2fe' : 'transparent',
-          '&:hover': { bgcolor: isSelected ? '#e0f2fe' : '#f1f5f9' },
-          transition: 'background-color 0.15s',
-        }}
-      >
-        {/* Expand/collapse toggle */}
-        {hasChildren ? (
-          <IconButton size="small" sx={{ p: 0.25 }}
-            onClick={(e) => { e.stopPropagation(); onToggle(node.id) }}>
-            {isExpanded
-              ? <ExpandMoreIcon sx={{ fontSize: 18, color: '#64748b' }} />
-              : <ChevronRightIcon sx={{ fontSize: 18, color: '#64748b' }} />}
-          </IconButton>
-        ) : (
-          <Box sx={{ width: 26 }} />
-        )}
-
-        {/* Icon */}
-        {hasChildren
-          ? (isExpanded
-            ? <FolderOpenIcon sx={{ fontSize: 16, color: '#f59e0b' }} />
-            : <FolderIcon sx={{ fontSize: 16, color: '#f59e0b' }} />)
-          : <CategoryIcon sx={{ fontSize: 14, color: '#94a3b8' }} />
-        }
-
-        {/* Name */}
-        <Typography sx={{
-          fontSize: 13, flex: 1, ml: 0.5,
-          fontWeight: isSelected ? 600 : depth === 0 ? 500 : 400,
-          color: isSelected ? '#0369a1' : '#334155',
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        }}>
-          {node.name}
-        </Typography>
-
-        {/* Count badge */}
-        {count > 0 && (
-          <Chip label={count} size="small"
-            sx={{ height: 18, fontSize: 10, fontWeight: 600, minWidth: 24,
-              bgcolor: isSelected ? '#0369a1' : '#e2e8f0',
-              color: isSelected ? '#fff' : '#64748b',
-            }} />
+    <Box sx={{
+      minWidth: 160, maxWidth: 220, flex: '1 1 160px',
+      border: '1px solid #e2e8f0', borderRadius: 2, overflow: 'hidden',
+      display: 'flex', flexDirection: 'column', maxHeight: 240,
+    }}>
+      <Box sx={{ px: 1.5, py: 1, bgcolor: '#f8fafc', borderBottom: '1px solid #e2e8f0',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>{title}</Typography>
+        {anySelected && (
+          <Chip label={t('list.filter_badge')} size="small"
+            sx={{ height: 16, fontSize: 9, bgcolor: '#dbeafe', color: '#2563eb' }}
+            onDelete={() => values.forEach(v => { if (selected[v.value]) onToggle(title, v.value) })} />
         )}
       </Box>
-
-      {/* Children */}
-      {hasChildren && (
-        <Collapse in={isExpanded}>
-          {node.children.map(child => (
-            <TreeNode key={child.id} node={child} depth={depth + 1}
-              selectedId={selectedId} onSelect={onSelect}
-              expanded={expanded} onToggle={onToggle}
-              componentCounts={componentCounts} />
-          ))}
-        </Collapse>
+      {values.length > 6 && (
+        <Box sx={{ px: 1, py: 0.5, borderBottom: '1px solid #f1f5f9' }}>
+          <TextField size="small" fullWidth placeholder={t('list.search_short')}
+            value={search} onChange={e => setSearch(e.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 14, color: '#cbd5e1' }} /></InputAdornment>,
+                sx: { fontSize: 11, py: 0 },
+              },
+            }}
+            sx={{ '& .MuiOutlinedInput-root': { height: 28 } }} />
+        </Box>
       )}
-    </>
+      <Box sx={{ flex: 1, overflow: 'auto', px: 0.5, py: 0.5 }}>
+        {filtered.map(v => (
+          <Box key={v.value}
+            onClick={() => onToggle(title, v.value)}
+            sx={{
+              display: 'flex', alignItems: 'center', gap: 0.5, px: 1, py: 0.3,
+              cursor: 'pointer', borderRadius: 1,
+              bgcolor: selected[v.value] ? '#eff6ff' : 'transparent',
+              '&:hover': { bgcolor: selected[v.value] ? '#dbeafe' : '#f8fafc' },
+            }}>
+            <Checkbox size="small" checked={!!selected[v.value]}
+              sx={{ p: 0, '& .MuiSvgIcon-root': { fontSize: 16 } }} />
+            <Typography sx={{
+              fontSize: 12, flex: 1, color: selected[v.value] ? '#1e40af' : '#334155',
+              fontWeight: selected[v.value] ? 600 : 400,
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            }}>{v.value}</Typography>
+            <Typography sx={{ fontSize: 10, color: '#94a3b8' }}>{v.count}</Typography>
+          </Box>
+        ))}
+        {!filtered.length && (
+          <Typography sx={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', py: 1 }}>{t('list.no_values')}</Typography>
+        )}
+      </Box>
+    </Box>
   )
 }
 
-const SIDEBAR_WIDTH = 280
 
-export default function ListPage({ onCategoryChange }) {
+export default function ListPage({ onCategoryChange, user, showToast }) {
   const navigate = useNavigate()
+  const t = useT()
   const [components, setComponents] = useState([])
   const [allComponents, setAllComponents] = useState([])
   const [categories, setCategories] = useState([])
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
+  const [filterLoading, setFilterLoading] = useState(false)
 
-  // Sidebar
-  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [selectedCatId, setSelectedCatId] = useState(null)
   const [selectedCatPath, setSelectedCatPath] = useState('')
-  const [expanded, setExpanded] = useState({})
-  const [catSearch, setCatSearch] = useState('')
+  const [deleteCatOpen, setDeleteCatOpen] = useState(false)
 
-  // Sort
+  const [filtersData, setFiltersData] = useState(null)
+  const [filtersLoading, setFiltersLoading] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(true)
+  const [activeFilters, setActiveFilters] = useState({})
+
   const [order, setOrder] = useState('asc')
   const [orderBy, setOrderBy] = useState('description')
-
-  // Pagination
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(25)
 
+  const isReadonly = user?.role === 'readonly'
+  const isAdmin = user?.role === 'admin'
+
+  // Initial load
   const load = async () => {
     setLoading(true)
     try {
-      const [comps, cats] = await Promise.all([
-        api.getComponents(),
-        api.getCategories(),
-      ])
+      const [comps, cats] = await Promise.all([api.getComponents(), api.getCategories()])
       setAllComponents(comps)
       setComponents(comps)
       setCategories(cats)
-      // Auto-expand first level
-      const rootExpand = {}
-      cats.filter(c => c.depth === 0).forEach(c => { rootExpand[c.id] = true })
-      setExpanded(rootExpand)
     } catch (e) { console.error(e) }
     setLoading(false)
   }
 
   useEffect(() => { load() }, [])
 
-  // Filter components when category or search changes
+  // Load filter options when category changes
   useEffect(() => {
-    let filtered = allComponents
-    if (selectedCatPath) {
-      filtered = filtered.filter(c =>
-        c.category_path === selectedCatPath || c.category_path?.startsWith(selectedCatPath + '/')
-      )
+    if (selectedCatId) {
+      setFiltersLoading(true)
+      api.getCategoryFilters(selectedCatId)
+        .then(data => { setFiltersData(data); setActiveFilters({}) })
+        .catch(() => setFiltersData(null))
+        .finally(() => setFiltersLoading(false))
+    } else {
+      setFiltersData(null)
+      setActiveFilters({})
     }
-    if (q) {
-      const s = q.toLowerCase()
-      filtered = filtered.filter(c =>
-        c.description?.toLowerCase().includes(s) ||
-        c.mpn?.toLowerCase().includes(s) ||
-        c.manufacturer?.toLowerCase().includes(s) ||
-        c.category_path?.toLowerCase().includes(s)
-      )
-    }
-    setComponents(filtered)
-    setPage(0)
-  }, [selectedCatPath, q, allComponents])
+  }, [selectedCatId])
 
-  // Component counts per category
+  // Check if any field filters are active
+  const hasActiveFieldFilters = useMemo(() => {
+    return Object.values(activeFilters).some(fv => Object.values(fv).some(Boolean))
+  }, [activeFilters])
+
+  // Reload components when filters change
+  useEffect(() => {
+    if (!hasActiveFieldFilters) {
+      // No field filters — use client-side filtering
+      let filtered = allComponents
+      if (selectedCatPath) {
+        filtered = filtered.filter(c =>
+          c.category_path === selectedCatPath || c.category_path?.startsWith(selectedCatPath + '/')
+        )
+      }
+      if (q) {
+        const s = q.toLowerCase()
+        filtered = filtered.filter(c =>
+          c.description?.toLowerCase().includes(s) ||
+          c.mpn?.toLowerCase().includes(s) ||
+          c.manufacturer?.toLowerCase().includes(s) ||
+          c.category_path?.toLowerCase().includes(s)
+        )
+      }
+      setComponents(filtered)
+      setPage(0)
+    } else {
+      // Has field filters — use server-side filtering
+      setFilterLoading(true)
+      const fieldFilters = []
+      const manufacturers = []
+
+      Object.entries(activeFilters).forEach(([filterName, values]) => {
+        const selectedValues = Object.entries(values).filter(([, v]) => v).map(([k]) => k)
+        if (selectedValues.length > 0) {
+          if (filterName === 'Manufacturer') {
+            manufacturers.push(...selectedValues)
+          } else {
+            fieldFilters.push({ field_name: filterName, values: selectedValues })
+          }
+        }
+      })
+
+      api.getFilteredComponents({
+        category_id: selectedCatId,
+        q: q || null,
+        manufacturer: manufacturers.length > 0 ? manufacturers : null,
+        field_filters: fieldFilters.length > 0 ? fieldFilters : null,
+      })
+        .then(rows => { setComponents(rows); setPage(0) })
+        .catch(e => console.error(e))
+        .finally(() => setFilterLoading(false))
+    }
+  }, [selectedCatPath, q, allComponents, activeFilters, hasActiveFieldFilters, selectedCatId])
+
   const componentCounts = useMemo(() => {
     const counts = {}
     allComponents.forEach(c => {
-      // Count for exact category and all parents
       categories.forEach(cat => {
-        if (c.category_path === cat.path || c.category_path?.startsWith(cat.path + '/')) {
+        if (c.category_path === cat.path || c.category_path?.startsWith(cat.path + '/'))
           counts[cat.id] = (counts[cat.id] || 0) + 1
-        }
       })
     })
     return counts
   }, [allComponents, categories])
 
-  // Build tree
-  const tree = useMemo(() => buildTree(categories), [categories])
-
-  // Filter tree by search
-  const filteredTree = useMemo(() => {
-    if (!catSearch.trim()) return tree
-    const s = catSearch.toLowerCase()
-    const matchIds = new Set()
-    // Find matching categories and all their ancestors
-    categories.forEach(c => {
-      if (c.name.toLowerCase().includes(s) || c.path.toLowerCase().includes(s)) {
-        matchIds.add(c.id)
-        // Add all ancestors
-        let parentId = c.parent_id
-        while (parentId) {
-          matchIds.add(parentId)
-          const parent = categories.find(x => x.id === parentId)
-          parentId = parent?.parent_id
-        }
-      }
-    })
-    function filterNodes(nodes) {
-      return nodes.filter(n => matchIds.has(n.id)).map(n => ({
-        ...n,
-        children: filterNodes(n.children),
-      }))
-    }
-    return filterNodes(tree)
-  }, [tree, catSearch, categories])
-
-  const handleToggle = (id) => {
-    setExpanded(prev => ({ ...prev, [id]: !prev[id] }))
-  }
-
-  const handleSelectCategory = (id, path) => {
-    if (selectedCatId === id) {
-      // Deselect
-      setSelectedCatId(null)
-      setSelectedCatPath('')
-      onCategoryChange?.(null, '')
+  // Selezione dal menu a tendina: esplicita (null = tutte le categorie)
+  const handleMenuCategory = (cat) => {
+    if (!cat) {
+      setSelectedCatId(null); setSelectedCatPath(''); onCategoryChange?.(null, '')
     } else {
-      setSelectedCatId(id)
-      setSelectedCatPath(path)
-      onCategoryChange?.(id, path)
-      // Auto-expand
-      setExpanded(prev => ({ ...prev, [id]: true }))
+      setSelectedCatId(cat.id); setSelectedCatPath(cat.path); onCategoryChange?.(cat.id, cat.path)
     }
   }
-
+  const handleFilterToggle = (filterName, value) => {
+    setActiveFilters(prev => {
+      const current = prev[filterName] || {}
+      return { ...prev, [filterName]: { ...current, [value]: !current[value] } }
+    })
+  }
+  const clearAllFilters = () => setActiveFilters({})
+  const activeFilterCount = Object.values(activeFilters).reduce(
+    (total, fv) => total + Object.values(fv).filter(Boolean).length, 0
+  )
   const handleSort = (columnId) => {
     const isAsc = orderBy === columnId && order === 'asc'
-    setOrder(isAsc ? 'desc' : 'asc')
-    setOrderBy(columnId)
+    setOrder(isAsc ? 'desc' : 'asc'); setOrderBy(columnId)
   }
 
-  const sorted = useMemo(
-    () => [...components].sort(getComparator(order, orderBy)),
-    [components, order, orderBy]
-  )
+  const sorted = useMemo(() => [...components].sort(getComparator(order, orderBy)), [components, order, orderBy])
   const paginated = useMemo(
     () => sorted.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
     [sorted, page, rowsPerPage]
   )
 
-  // Expand all / collapse all
-  const expandAll = () => {
-    const all = {}
-    categories.forEach(c => { all[c.id] = true })
-    setExpanded(all)
-  }
-  const collapseAll = () => setExpanded({})
-
   return (
-    <Box sx={{ display: 'flex', gap: 2, height: 'calc(100vh - 80px)' }}>
-      {/* ── Sidebar: Category Tree ── */}
-      <Collapse in={sidebarOpen} orientation="horizontal" sx={{ flexShrink: 0 }}>
-        <Card sx={{ width: SIDEBAR_WIDTH, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {/* Header */}
-          <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <AccountTreeIcon sx={{ fontSize: 18, color: '#059669' }} />
-              <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Categorie</Typography>
+    <Box sx={{ height: 'calc(100vh - 80px)' }}>
+      {/* Main */}
+      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', pb: '8px !important' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+              <Typography variant="h6" fontWeight={600}>{t('nav.components')}</Typography>
+              {filterLoading && <CircularProgress size={18} sx={{ ml: 1 }} />}
             </Box>
-            <IconButton size="small" onClick={() => setSidebarOpen(false)}>
-              <ChevronLeftIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Box>
-
-          {/* Search */}
-          <Box sx={{ px: 1.5, py: 1, borderBottom: '1px solid #f1f5f9' }}>
-            <TextField size="small" fullWidth placeholder="Cerca categoria..."
-              value={catSearch} onChange={e => setCatSearch(e.target.value)}
-              InputProps={{
-                startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 16, color: '#94a3b8' }} /></InputAdornment>,
-                endAdornment: catSearch && (
-                  <InputAdornment position="end">
-                    <IconButton size="small" onClick={() => setCatSearch('')}><ClearIcon sx={{ fontSize: 14 }} /></IconButton>
-                  </InputAdornment>
-                ),
-                sx: { fontSize: 12 },
-              }}
-              sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
-            />
-          </Box>
-
-          {/* Toolbar */}
-          <Box sx={{ px: 1.5, py: 0.5, borderBottom: '1px solid #f1f5f9', display: 'flex', gap: 0.5 }}>
-            <Button size="small" onClick={expandAll} sx={{ fontSize: 11, color: '#64748b', textTransform: 'none', minWidth: 0, px: 1 }}>
-              Espandi
-            </Button>
-            <Button size="small" onClick={collapseAll} sx={{ fontSize: 11, color: '#64748b', textTransform: 'none', minWidth: 0, px: 1 }}>
-              Comprimi
-            </Button>
-            {selectedCatId && (
-              <Button size="small" onClick={() => { setSelectedCatId(null); setSelectedCatPath(''); onCategoryChange?.(null, '') }}
-                sx={{ fontSize: 11, color: '#dc2626', textTransform: 'none', minWidth: 0, px: 1, ml: 'auto' }}>
-                Deseleziona
-              </Button>
+            {!isReadonly && (
+              <Button variant="contained" color="secondary" startIcon={<AddIcon />} sx={{ color: '#fff' }}
+                onClick={() => navigate('/components/new')}>{t('list.new_component')}</Button>
             )}
           </Box>
 
-          {/* Tree */}
-          <Box sx={{ flex: 1, overflow: 'auto', py: 0.5 }}>
-            {/* All components option */}
-            <Box
-              onClick={() => { setSelectedCatId(null); setSelectedCatPath(''); onCategoryChange?.(null, '') }}
-              sx={{
-                display: 'flex', alignItems: 'center', gap: 1,
-                pl: 1.5, pr: 1, py: 0.75, cursor: 'pointer', borderRadius: 1, mx: 0.5,
-                bgcolor: !selectedCatId ? '#e0f2fe' : 'transparent',
-                '&:hover': { bgcolor: !selectedCatId ? '#e0f2fe' : '#f1f5f9' },
-              }}
-            >
-              <FolderOpenIcon sx={{ fontSize: 16, color: '#059669' }} />
-              <Typography sx={{ fontSize: 13, fontWeight: !selectedCatId ? 600 : 500, color: !selectedCatId ? '#0369a1' : '#334155' }}>
-                Tutte le categorie
-              </Typography>
-              <Chip label={allComponents.length} size="small"
-                sx={{ height: 18, fontSize: 10, fontWeight: 600, ml: 'auto',
-                  bgcolor: !selectedCatId ? '#0369a1' : '#e2e8f0',
-                  color: !selectedCatId ? '#fff' : '#64748b',
-                }} />
+          <Box sx={{ mb: 2, display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Box sx={{ width: 380, flexShrink: 0 }}>
+              <CategoryMegaMenu
+                categories={categories}
+                value={selectedCatId}
+                placeholder={t('list.all_categories')}
+                componentCounts={componentCounts}
+                onChange={handleMenuCategory}
+              />
             </Box>
-
-            {filteredTree.map(node => (
-              <TreeNode key={node.id} node={node} depth={0}
-                selectedId={selectedCatId} onSelect={handleSelectCategory}
-                expanded={expanded} onToggle={handleToggle}
-                componentCounts={componentCounts} />
-            ))}
-          </Box>
-        </Card>
-      </Collapse>
-
-      {/* ── Main content ── */}
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', pb: '8px !important' }}>
-          {/* Header */}
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              {!sidebarOpen && (
-                <Tooltip title="Mostra categorie">
-                  <IconButton size="small" onClick={() => setSidebarOpen(true)}
-                    sx={{ border: '1px solid #e2e8f0' }}>
-                    <AccountTreeIcon sx={{ fontSize: 18, color: '#059669' }} />
-                  </IconButton>
-                </Tooltip>
-              )}
-              <Typography variant="h6" fontWeight={600}>Componenti</Typography>
-              {selectedCatPath && (
-                <Chip label={selectedCatPath} size="small" color="info" variant="outlined"
-                  onDelete={() => { setSelectedCatId(null); setSelectedCatPath(''); onCategoryChange?.(null, '') }}
-                  sx={{ fontSize: 12 }} />
-              )}
-            </Box>
-            <Button variant="contained" color="secondary" startIcon={<AddIcon />}
-              sx={{ color: '#fff' }} onClick={() => navigate('/components/new')}>
-              Nuovo componente
-            </Button>
-          </Box>
-
-          {/* Search bar */}
-          <Box sx={{ mb: 2 }}>
-            <TextField size="small" fullWidth value={q} onChange={e => setQ(e.target.value)}
-              placeholder="Cerca per descrizione, keyword, MPN o produttore..."
-              InputProps={{
+            {isAdmin && selectedCatId && (
+              <Tooltip title={t('catdel.button')}>
+                <IconButton onClick={() => setDeleteCatOpen(true)}
+                  sx={{ border: '1px solid #fecaca', color: '#dc2626', borderRadius: 2,
+                    '&:hover': { bgcolor: '#fef2f2', borderColor: '#dc2626' } }}>
+                  <DeleteForeverIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+            <TextField size="small" sx={{ flex: 1, minWidth: 240 }} value={q} onChange={e => setQ(e.target.value)}
+              placeholder={t('list.search_placeholder')}
+              slotProps={{ input: {
                 startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 18, color: '#94a3b8' }} /></InputAdornment>,
-                endAdornment: q && (
-                  <InputAdornment position="end">
-                    <IconButton size="small" onClick={() => setQ('')}><ClearIcon sx={{ fontSize: 16 }} /></IconButton>
-                  </InputAdornment>
-                ),
-              }} />
+                endAdornment: q && <InputAdornment position="end"><IconButton size="small" onClick={() => setQ('')}><ClearIcon sx={{ fontSize: 16 }} /></IconButton></InputAdornment>,
+              } }} />
           </Box>
+
+          {/* Field Filters */}
+          {selectedCatId && filtersData && (
+            <Box sx={{ mb: 2 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, cursor: 'pointer' }}
+                onClick={() => setFiltersOpen(!filtersOpen)}>
+                <TuneIcon sx={{ fontSize: 18, color: '#64748b' }} />
+                <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>{t('list.param_filters')}</Typography>
+                {activeFilterCount > 0 && (
+                  <Chip label={t('list.filters_active', { n: activeFilterCount })} size="small"
+                    sx={{ height: 18, fontSize: 10, bgcolor: '#dbeafe', color: '#2563eb', fontWeight: 600 }}
+                    onDelete={(e) => { e.stopPropagation(); clearAllFilters() }} />
+                )}
+                {filtersOpen ? <ExpandMoreIcon sx={{ fontSize: 18, color: '#94a3b8' }} /> : <ChevronRightIcon sx={{ fontSize: 18, color: '#94a3b8' }} />}
+              </Box>
+              <Collapse in={filtersOpen}>
+                {filtersLoading ? (
+                  <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={24} /></Box>
+                ) : (
+                  <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'nowrap', overflow: 'auto', pb: 1 }}>
+                    {filtersData.manufacturers?.length > 0 && (
+                      <FilterColumn title="Manufacturer" values={filtersData.manufacturers}
+                        selected={activeFilters["Manufacturer"] || {}} onToggle={handleFilterToggle} />
+                    )}
+                    {Object.entries(filtersData.fields || {}).map(([fieldName, values]) => (
+                      <FilterColumn key={fieldName} title={fieldName} values={values}
+                        selected={activeFilters[fieldName] || {}} onToggle={handleFilterToggle} />
+                    ))}
+                  </Box>
+                )}
+              </Collapse>
+            </Box>
+          )}
 
           {/* Table */}
           <TableContainer sx={{ flex: 1, overflow: 'auto' }}>
@@ -419,9 +346,7 @@ export default function ListPage({ onCategoryChange }) {
                     <TableCell key={col.id} sortDirection={orderBy === col.id ? order : false}
                       sx={{ minWidth: col.minWidth, whiteSpace: 'nowrap', bgcolor: '#f8fafc' }}>
                       <TableSortLabel active={orderBy === col.id} direction={orderBy === col.id ? order : 'asc'}
-                        onClick={() => handleSort(col.id)}>
-                        {col.label}
-                      </TableSortLabel>
+                        onClick={() => handleSort(col.id)}>{col.labelKey ? t(col.labelKey) : col.label}</TableSortLabel>
                     </TableCell>
                   ))}
                 </TableRow>
@@ -439,10 +364,10 @@ export default function ListPage({ onCategoryChange }) {
                     <TableCell sx={{ fontFamily: 'monospace', fontSize: 11, color: '#94a3b8' }}>{c.footprint || '—'}</TableCell>
                   </TableRow>
                 ))}
-                {!loading && !components.length && (
+                {!loading && !filterLoading && !components.length && (
                   <TableRow>
                     <TableCell colSpan={7} sx={{ textAlign: 'center', py: 5, color: '#94a3b8' }}>
-                      Nessun componente trovato.
+                      {t('list.no_components')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -450,17 +375,26 @@ export default function ListPage({ onCategoryChange }) {
             </Table>
           </TableContainer>
 
-          {/* Pagination */}
           <TablePagination component="div" count={sorted.length} page={page}
             onPageChange={(_, p) => setPage(p)} rowsPerPage={rowsPerPage}
             onRowsPerPageChange={e => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0) }}
             rowsPerPageOptions={[10, 25, 50, 100]}
-            labelRowsPerPage="Righe per pagina:"
-            labelDisplayedRows={({ from, to, count }) => `${from}-${to} di ${count}`}
-            sx={{ flexShrink: 0, '& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows': { fontSize: 13 } }}
-          />
+            labelRowsPerPage={t('list.rows_per_page')}
+            labelDisplayedRows={({ from, to, count }) => t('list.displayed_rows', { from, to, count })}
+            sx={{ flexShrink: 0, '& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows': { fontSize: 13 } }} />
         </CardContent>
       </Card>
+
+      <DeleteCategoryDialog
+        open={deleteCatOpen}
+        categoryId={selectedCatId}
+        onClose={() => setDeleteCatOpen(false)}
+        onDeleted={(res) => {
+          setSelectedCatId(null); setSelectedCatPath(''); onCategoryChange?.(null, '')
+          showToast?.(res.message || t('catdel.done'), 'success')
+          load()
+        }}
+      />
     </Box>
   )
 }

@@ -1,10 +1,11 @@
 import { useState, useRef } from 'react'
 import {
   AppBar, Toolbar, Typography, Button, Box, CircularProgress,
-  Menu, MenuItem, ListItemIcon, ListItemText, Divider, Chip, IconButton, Tooltip,
+  Menu, MenuItem, ListItemIcon, ListItemText, Divider, Chip, IconButton, Tooltip, Badge,
 } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import DownloadIcon from '@mui/icons-material/Download'
+import SettingsIcon from '@mui/icons-material/Settings'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import FileDownloadIcon from '@mui/icons-material/FileDownload'
 import DescriptionIcon from '@mui/icons-material/Description'
@@ -12,16 +13,25 @@ import GridViewIcon from '@mui/icons-material/GridView'
 import PersonIcon from '@mui/icons-material/Person'
 import LogoutIcon from '@mui/icons-material/Logout'
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts'
+import PendingActionsIcon from '@mui/icons-material/PendingActions'
 import { useNavigate } from 'react-router-dom'
+import LanguageSwitcher from './LanguageSwitcher'
+import { useT } from '../i18n'
 
-const ROLE_LABELS = {
-  admin: { label: 'Admin', color: '#dc2626', bg: '#fef2f2' },
-  readwrite: { label: 'Read/Write', color: '#2563eb', bg: '#eff6ff' },
-  readonly: { label: 'Read Only', color: '#64748b', bg: '#f1f5f9' },
+const ROLE_COLORS = {
+  admin: { color: '#dc2626', bg: '#fef2f2' },
+  readwrite: { color: '#2563eb', bg: '#eff6ff' },
+  readonly: { color: '#64748b', bg: '#f1f5f9' },
 }
 
-export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExport, onCsvImport, activeCatPath, user, onLogout }) {
+export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExport, onCsvImport, activeCatPath, user, onLogout, pendingCount = 0 }) {
   const navigate = useNavigate()
+  const t = useT()
+  const ROLE_LABELS = {
+    admin: { label: t('role.admin'), ...ROLE_COLORS.admin },
+    readwrite: { label: t('role.readwrite'), ...ROLE_COLORS.readwrite },
+    readonly: { label: t('role.readonly'), ...ROLE_COLORS.readonly },
+  }
   const [regenLoading, setRegenLoading] = useState(false)
   const [kicadAnchor, setKicadAnchor] = useState(null)
   const [csvAnchor, setCsvAnchor] = useState(null)
@@ -42,8 +52,8 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
   }
 
   const exportLabel = activeCatPath
-    ? `Esporta "${activeCatPath}" (CSV)`
-    : 'Esporta tutti i componenti (CSV)'
+    ? t('csv.export_cat', { path: activeCatPath })
+    : t('csv.export_all')
 
   const roleCfg = ROLE_LABELS[user?.role] || ROLE_LABELS.readonly
 
@@ -69,7 +79,7 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
                 Components Manager
               </Typography>
               <Typography sx={{ color: '#4b6584', fontSize: 10.5, letterSpacing: '0.06em', fontFamily: '"JetBrains Mono", monospace' }}>
-                KiCad Database Library Manager
+                {t('app.subtitle')}
               </Typography>
             </Box>
           </Box>
@@ -85,8 +95,26 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
                 bgcolor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)',
                 backdropFilter: 'blur(4px)', textTransform: 'none',
                 '&:hover': { bgcolor: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.15)' } }}>
-              Componenti
+              {t('nav.components')}
             </Button>
+
+            {/* Componenti da completare (symbol/footprint mancanti) */}
+            <Tooltip describeChild title={t('nav.pending_tooltip', { n: pendingCount })}>
+              <Button size="medium"
+                startIcon={
+                  <Badge badgeContent={pendingCount} max={999}
+                    sx={{ mr: pendingCount ? 0.8 : 0, '& .MuiBadge-badge': { bgcolor: '#f59e0b', color: '#1e293b', fontWeight: 700, fontSize: 10, minWidth: 18, height: 18 } }}>
+                    <PendingActionsIcon sx={{ fontSize: 17 }} />
+                  </Badge>
+                }
+                onClick={() => navigate('/pending')}
+                sx={{ color: '#cbd5e1', fontSize: 13, fontWeight: 500, px: 2.5, py: 1.1, borderRadius: '10px',
+                  bgcolor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)',
+                  backdropFilter: 'blur(4px)', textTransform: 'none',
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.18)' } }}>
+                {t('nav.pending')}
+              </Button>
+            </Tooltip>
 
             <Button size="medium" startIcon={<DescriptionIcon sx={{ fontSize: 17 }} />}
               onClick={(e) => setCsvAnchor(e.currentTarget)}
@@ -94,21 +122,21 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
                 bgcolor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)',
                 backdropFilter: 'blur(4px)', textTransform: 'none',
                 '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.18)' } }}>
-              CSV<Box component="span" sx={{ ml: 0.5, fontSize: 10, opacity: 0.5 }}>▾</Box>
+              {t('nav.csv')}<Box component="span" sx={{ ml: 0.5, fontSize: 10, opacity: 0.5 }}>▾</Box>
             </Button>
             <Menu anchorEl={csvAnchor} open={Boolean(csvAnchor)} onClose={() => setCsvAnchor(null)}
               anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
               sx={{ '& .MuiPaper-root': { borderRadius: '10px', mt: 0.5, minWidth: 260 } }}>
               <MenuItem onClick={() => { setCsvAnchor(null); onCsvTemplate() }}>
                 <ListItemIcon><FileDownloadIcon fontSize="small" /></ListItemIcon>
-                <ListItemText>Scarica template CSV</ListItemText>
+                <ListItemText>{t('csv.download_template')}</ListItemText>
               </MenuItem>
               <MenuItem onClick={() => { setCsvAnchor(null); onCsvExport() }}>
                 <ListItemIcon><DownloadIcon fontSize="small" /></ListItemIcon>
                 <ListItemText>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     {exportLabel}
-                    {activeCatPath && <Chip label="filtrato" size="small" color="info" sx={{ height: 18, fontSize: 10 }} />}
+                    {activeCatPath && <Chip label={t('csv.filtered')} size="small" color="info" sx={{ height: 18, fontSize: 10 }} />}
                   </Box>
                 </ListItemText>
               </MenuItem>
@@ -116,7 +144,7 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
               {!isReadonly && (
                 <MenuItem onClick={() => { setCsvAnchor(null); fileInputRef.current?.click() }}>
                   <ListItemIcon><UploadFileIcon fontSize="small" /></ListItemIcon>
-                  <ListItemText>Importa da CSV...</ListItemText>
+                  <ListItemText>{t('csv.import')}</ListItemText>
                 </MenuItem>
               )}
             </Menu>
@@ -141,7 +169,7 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
                 textTransform: 'none', transition: 'all 0.2s',
                 '&:hover': { background: 'linear-gradient(135deg, #fbbf24, #f59e0b)',
                   boxShadow: '0 0 0 2px rgba(245,158,11,0.4), 0 4px 12px rgba(245,158,11,0.35)', transform: 'translateY(-1px)' } }}>
-              KiCad<Box component="span" sx={{ ml: 0.5, fontSize: 10, opacity: 0.6 }}>▾</Box>
+              {"KiCad"}<Box component="span" sx={{ ml: 0.5, fontSize: 10, opacity: 0.6 }}>▾</Box>
             </Button>
             <Menu anchorEl={kicadAnchor} open={Boolean(kicadAnchor)} onClose={() => setKicadAnchor(null)}
               anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
@@ -149,17 +177,24 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
               {!isReadonly && (
                 <MenuItem onClick={() => { setKicadAnchor(null); handleRegen() }} disabled={regenLoading}>
                   <ListItemIcon>{regenLoading ? <CircularProgress size={18} /> : <RefreshIcon fontSize="small" />}</ListItemIcon>
-                  <ListItemText>Rigenera viste KiCad</ListItemText>
+                  <ListItemText>{t('kicad.regen')}</ListItemText>
                 </MenuItem>
               )}
               <MenuItem onClick={() => { setKicadAnchor(null); onDownloadDbl() }}>
                 <ListItemIcon><DownloadIcon fontSize="small" /></ListItemIcon>
-                <ListItemText>Scarica .kicad_dbl</ListItemText>
+                <ListItemText>{t('kicad.download_dbl')}</ListItemText>
+              </MenuItem>
+              <MenuItem onClick={() => { setKicadAnchor(null); navigate('/kicad/settings') }}>
+                <ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>
+                <ListItemText>{t('kicad.dbl_settings')}</ListItemText>
               </MenuItem>
             </Menu>
 
+            {/* Language selector */}
+            <LanguageSwitcher />
+
             {/* Separator */}
-            <Box sx={{ width: '1px', height: 28, bgcolor: 'rgba(255,255,255,0.1)', flexShrink: 0 }} />
+			<Box sx={{ width: '1px', height: 28, bgcolor: 'rgba(255,255,255,0.1)', flexShrink: 0 }} />
 
             {/* User menu */}
             <Box onClick={(e) => setUserAnchor(e.currentTarget)}
@@ -187,12 +222,12 @@ export default function Navbar({ onRegen, onDownloadDbl, onCsvTemplate, onCsvExp
               {user?.role === 'admin' && (
                 <MenuItem onClick={() => { setUserAnchor(null); navigate('/users') }}>
                   <ListItemIcon><ManageAccountsIcon fontSize="small" color="info" /></ListItemIcon>
-                  <ListItemText>Gestione utenti</ListItemText>
+                  <ListItemText>{t('user.manage')}</ListItemText>
                 </MenuItem>
               )}
               <MenuItem onClick={() => { setUserAnchor(null); onLogout() }}>
                 <ListItemIcon><LogoutIcon fontSize="small" color="error" /></ListItemIcon>
-                <ListItemText sx={{ '& .MuiTypography-root': { color: '#dc2626', fontWeight: 500 } }}>Esci</ListItemText>
+                <ListItemText sx={{ '& .MuiTypography-root': { color: '#dc2626', fontWeight: 500 } }}>{t('user.logout')}</ListItemText>
               </MenuItem>
             </Menu>
           </Box>

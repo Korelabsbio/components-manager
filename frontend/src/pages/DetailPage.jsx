@@ -10,16 +10,19 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
+import BrokenImageIcon from '@mui/icons-material/BrokenImage'
 import { api } from '../api'
+import { useT } from '../i18n'
 
 function DataRow({ label, value, mono, link }) {
+  const t = useT()
   return (
     <Box sx={{ display: 'flex', py: 0.75, fontSize: 14 }}>
       <Typography sx={{ color: '#94a3b8', width: 140, flexShrink: 0, fontSize: 12, fontWeight: 500, pt: 0.3 }}>
         {label}
       </Typography>
       {link && value ? (
-        <Tooltip title="Apri in una nuova tab">
+        <Tooltip title={t('detail.open_new_tab')}>
           <MuiLink href={value} target="_blank" rel="noopener"
             sx={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 0.5, wordBreak: 'break-all' }}>
             {value}
@@ -35,9 +38,53 @@ function DataRow({ label, value, mono, link }) {
   )
 }
 
+function ComponentPhoto({ photoField }) {
+  const [imgError, setImgError] = useState(false)
+  const t = useT()
+
+  if (!photoField) return null
+
+  // The photo URL: served from /photos/ by FastAPI static files
+  const photoUrl = `/photos/${photoField}`
+
+  if (imgError) {
+    return (
+      <Box sx={{
+        width: '100%', maxWidth: 280, height: 200,
+        bgcolor: '#f8fafc', border: '1px dashed #e2e8f0', borderRadius: 2,
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
+      }}>
+        <BrokenImageIcon sx={{ fontSize: 32, color: '#cbd5e1' }} />
+        <Typography sx={{ fontSize: 12, color: '#94a3b8' }}>{t('detail.image_not_found')}</Typography>
+        <Typography sx={{ fontSize: 11, color: '#cbd5e1', fontFamily: 'monospace' }}>{photoField}</Typography>
+      </Box>
+    )
+  }
+
+  return (
+    <Box sx={{
+      width: '100%', maxWidth: 280, borderRadius: 2, overflow: 'hidden',
+      border: '1px solid #e2e8f0', bgcolor: '#fff',
+      boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+    }}>
+      <img
+        src={photoUrl}
+        alt="Component photo"
+        onError={() => setImgError(true)}
+        style={{
+          width: '100%', height: 'auto', maxHeight: 250,
+          objectFit: 'contain', display: 'block',
+          padding: 8, background: '#fff',
+        }}
+      />
+     </Box>
+  )
+}
+
 export default function DetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const t = useT()
   const [comp, setComp] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -60,14 +107,17 @@ export default function DetailPage() {
   if (!comp) return null
 
   const kicadValue = comp.fields?.find(f => f.field_name === 'Kicad_symbol_value')
-  const otherFields = comp.fields?.filter(f => f.field_name !== 'Kicad_symbol_value') || []
+  const photoField = comp.fields?.find(f => f.field_name.toLowerCase() === 'photo')
+  const otherFields = comp.fields?.filter(f =>
+    f.field_name !== 'Kicad_symbol_value' && f.field_name.toLowerCase() !== 'photo'
+  ) || []
   const preferredMpn = comp.mpns?.find(m => m.preferred)
 
   return (
     <>
       <Breadcrumbs sx={{ mb: 2, fontSize: 13 }}>
         <MuiLink underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/')}>
-          Componenti
+          {t('nav.components')}
         </MuiLink>
         <Typography color="text.primary" fontSize={13}>{comp.description}</Typography>
       </Breadcrumbs>
@@ -87,33 +137,42 @@ export default function DetailPage() {
               onClick={() => navigate(`/components/${comp.id}/edit`)}
               sx={{ bgcolor: '#2563eb', '&:hover': { bgcolor: '#1d4ed8' }, whiteSpace: 'nowrap' }}
             >
-              Modifica
+              {t('common.edit')}
             </Button>
           </Box>
 
-          {/* Dati componente */}
+          {/* Dati componente + Photo */}
           <Typography variant="overline" color="text.secondary" sx={{ display: 'block', mb: 1.5, letterSpacing: 1 }}>
-            Dati componente
+            {t('detail.section_data')}
           </Typography>
           <Divider sx={{ mb: 2 }} />
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, mb: 3 }}>
-            <Box>
-              <DataRow label="Description" value={comp.description} />
-              <DataRow label="Description long" value={comp.description_long} />
-              <DataRow label="Keywords" value={comp.keywords} />
+          <Box sx={{ display: 'flex', gap: 4, mb: 3 }}>
+            {/* Data columns */}
+            <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+              <Box>
+                <DataRow label={t('col.description')} value={comp.description} />
+                <DataRow label={t('detail.f_description_long')} value={comp.description_long} />
+                <DataRow label={t('detail.f_keywords')} value={comp.keywords} />
+              </Box>
+              <Box>
+                <DataRow label={t('col.manufacturer')} value={preferredMpn?.manufacturer_name} />
+                <DataRow label={t('detail.f_mpn_preferred')} value={preferredMpn?.mpn_code} mono />
+                <DataRow label="Datasheet" value={preferredMpn?.datasheet} link />
+                <DataRow label="Symbol" value={comp.symbol} mono />
+                <DataRow label="Footprint" value={comp.footprint} mono />
+              </Box>
             </Box>
-            <Box>
-              <DataRow label="Manufacturer" value={preferredMpn?.manufacturer_name} />
-              <DataRow label="MPN (preferred)" value={preferredMpn?.mpn_code} mono />
-              <DataRow label="Datasheet" value={preferredMpn?.datasheet} link />
-              <DataRow label="Symbol" value={comp.symbol} mono />
-              <DataRow label="Footprint" value={comp.footprint} mono />
-            </Box>
+            {/* Photo */}
+            {photoField && (
+              <Box sx={{ flexShrink: 0 }}>
+                <ComponentPhoto photoField={photoField.field_value} />
+              </Box>
+            )}
           </Box>
 
           {/* Fields */}
           <Typography variant="overline" color="text.secondary" sx={{ display: 'block', mb: 1.5, letterSpacing: 1 }}>
-            Fields
+            {t('detail.section_fields')}
           </Typography>
           <Divider sx={{ mb: 2 }} />
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.5, mb: 3 }}>
@@ -136,23 +195,23 @@ export default function DetailPage() {
             ))}
             {!kicadValue && !otherFields.length && (
               <Typography sx={{ color: '#94a3b8', fontSize: 14, gridColumn: '1/-1' }}>
-                Nessun field definito.
+                {t('detail.no_fields')}
               </Typography>
             )}
           </Box>
 
           {/* MPN */}
           <Typography variant="overline" color="text.secondary" sx={{ display: 'block', mb: 1.5, letterSpacing: 1 }}>
-            Manufacturer Part Numbers
+            {t('detail.section_mpns')}
           </Typography>
           <Divider sx={{ mb: 2 }} />
           <Table size="small" sx={{ mb: 3 }}>
             <TableHead>
               <TableRow>
-                <TableCell>Manufacturer</TableCell>
+                <TableCell>{t('col.manufacturer')}</TableCell>
                 <TableCell>MPN</TableCell>
                 <TableCell>Datasheet</TableCell>
-                <TableCell align="center">Pref.</TableCell>
+                <TableCell align="center">{t('detail.th_preferred')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -184,17 +243,17 @@ export default function DetailPage() {
 
           {/* Suppliers */}
           <Typography variant="overline" color="text.secondary" sx={{ display: 'block', mb: 1.5, letterSpacing: 1 }}>
-            Suppliers
+            {t('detail.section_suppliers')}
           </Typography>
           <Divider sx={{ mb: 2 }} />
           <Table size="small" sx={{ mb: 3 }}>
             <TableHead>
               <TableRow>
-                <TableCell>MPN rif.</TableCell>
-                <TableCell>Supplier</TableCell>
-                <TableCell>Codice</TableCell>
-                <TableCell>Prezzo</TableCell>
-                <TableCell>Val.</TableCell>
+                <TableCell>{t('detail.th_mpn_ref')}</TableCell>
+                <TableCell>{t('detail.th_supplier')}</TableCell>
+                <TableCell>{t('detail.th_code')}</TableCell>
+                <TableCell>{t('detail.th_price')}</TableCell>
+                <TableCell>{t('detail.th_currency')}</TableCell>
                 <TableCell align="right">Stock</TableCell>
               </TableRow>
             </TableHead>
@@ -212,7 +271,7 @@ export default function DetailPage() {
               {!comp.suppliers?.length && (
                 <TableRow>
                   <TableCell colSpan={6} sx={{ textAlign: 'center', py: 3, color: '#94a3b8' }}>
-                    Nessun supplier.
+                    {t('detail.no_suppliers')}
                   </TableCell>
                 </TableRow>
               )}
@@ -220,7 +279,7 @@ export default function DetailPage() {
           </Table>
 
           <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/')} sx={{ color: '#94a3b8' }}>
-            Torna alla lista
+            {t('detail.back_to_list')}
           </Button>
         </CardContent>
       </Card>

@@ -25,3 +25,9 @@ Thumbs.db
 
 # KiCad plugin config (contains credentials)
 components_manager_plugin/config.json
+
+# Runtime settings saved by the backend (may contain the ODBC password)
+data/
+
+# Local test scripts
+test_*.py

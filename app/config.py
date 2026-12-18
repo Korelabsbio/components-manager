@@ -13,3 +13,5 @@ DATABASE_URL = (
     f"mysql+pymysql://{DB_USER}:{DB_PASS}"
     f"@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
 )
+
+PHOTOS_DIR = os.getenv("PHOTOS_DIR", "")

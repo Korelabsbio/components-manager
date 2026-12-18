@@ -109,6 +109,9 @@ export const api = {
     const s = qs.toString()
     return fetchApi(`/components${s ? '?' + s : ''}`)
   },
+  getFilteredComponents: (filters) => fetchApi('/components/filtered', {
+    method: 'POST', body: JSON.stringify(filters),
+  }),
   getComponent: (id) => fetchApi(`/components/${id}`),
   createComponent: (data) => fetchApi('/components', { method: 'POST', body: JSON.stringify(data) }),
   updateComponent: (id, data) => fetchApi(`/components/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -116,6 +119,8 @@ export const api = {
   getFields: (compId) => fetchApi(`/components/${compId}/fields`),
   saveFields: (compId, fields) => fetchApi(`/components/${compId}/fields`, { method: 'PUT', body: JSON.stringify({ fields }) }),
   getFieldSuggestions: (compId) => fetchApi(`/components/${compId}/field-suggestions`),
+  getDescriptionSuggestions: (catId) => fetchApi(`/categories/${catId}/description-suggestions`),
+  getCategorySuggestions: (catId) => fetchApi(`/categories/${catId}/suggestions`),
   getMpns: (compId) => fetchApi(`/components/${compId}/mpns`),
   addMpn: (compId, data) => fetchApi(`/components/${compId}/mpns`, { method: 'POST', body: JSON.stringify(data) }),
   updateMpn: (mpnId, data) => fetchApi(`/mpns/${mpnId}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -125,12 +130,25 @@ export const api = {
   addSupplierPart: (data) => fetchApi('/supplier-parts', { method: 'POST', body: JSON.stringify(data) }),
   updateSupplierPart: (id, data) => fetchApi(`/supplier-parts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteSupplierPart: (id) => fetchApi(`/supplier-parts/${id}`, { method: 'DELETE' }),
+  // Componenti senza symbol e/o footprint (missing: any | symbol | footprint)
+  getPendingComponents: (missing = 'any') => fetchApi(`/components/pending?missing=${missing}`),
+  getPendingCount: () => fetchApi('/components/pending/count'),
+  setKicadRefs: (id, data) => fetchApi(`/components/${id}/kicad-refs`, { method: 'PUT', body: JSON.stringify(data) }),
   getCategories: () => fetchApi('/categories'),
   createCategory: (path) => fetchApi('/categories', { method: 'POST', body: JSON.stringify({ path }) }),
+  getCategoryFilters: (categoryId) => fetchApi(`/categories/${categoryId}/filters`),
+  previewDeleteCategory: (id) => fetchApi(`/categories/${id}/delete-preview`),
+  deleteCategory: (id, confirmPath) => fetchApi(
+    `/categories/${id}?confirm_path=${encodeURIComponent(confirmPath)}`, { method: 'DELETE' }
+  ),
   getManufacturers: () => fetchApi('/manufacturers'),
   getCurrencies: () => fetchApi('/currencies'),
   regenerateKicad: () => fetchApi('/kicad/regenerate', { method: 'POST' }),
   getKicadViews: () => fetchApi('/kicad/views'),
+  getDblSettings: () => fetchApi('/kicad/dbl-settings'),
+  saveDblSettings: (payload) => fetchApi('/kicad/dbl-settings', {
+    method: 'PUT', body: JSON.stringify(payload),
+  }),
   downloadKicadDbl: () => downloadFile(`${BASE}/kicad/generate-dbl`, 'components_manager.kicad_dbl'),
   downloadCsvTemplate: () => downloadFile(`${BASE}/csv/template`, 'components_template.csv'),
   exportCsv: (categoryId) => {

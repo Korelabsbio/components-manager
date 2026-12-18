@@ -13,11 +13,16 @@ A full-stack web application for managing electronic component libraries for **K
 - **JWT Authentication** — Login with role-based access (admin, read/write, read-only)
 - **User Management** — Admin panel for creating users and managing permissions
 - **KiCad Plugin** — Python plugin for KiCad 10 PCB editor (regenerate views, update .kicad_dbl, open webapp)
+- **KiCad DBL settings page** — ODBC source, library name and description of the `.kicad_dbl`, edited from the web UI
+- **Components to complete** — page listing components whose symbol or footprint is still `TO BE DEFINED` (excluded from KiCad until completed)
+- **Five languages** — Italian, English, German, French and Spanish user interface
+- **MCP server for Claude** — Claude Desktop can search components, prepare a draft and insert it in the database **only after your confirmation** (`mcp_server/`)
 
 ## Architecture
 
 ```
 Frontend (React + MUI)  ←→  Backend (FastAPI)  ←→  MariaDB
+Claude Desktop ←MCP→ mcp_server  ←→  Backend REST API (never MariaDB directly)
                                                       ↕
 KiCad 10  ←→  ODBC Driver  ←→  SQL Views  ←→  MariaDB
 ```
@@ -56,6 +61,16 @@ npm run dev
 
 ### 4. First Login
 Open http://localhost:5173, click "Primo accesso? Crea l'account admin", create your admin account.
+
+### 5. MCP server for Claude (optional)
+The table `component_drafts` used by the drafts is created automatically when the backend
+starts (`database/component_drafts.sql` creates it by hand). Create a dedicated user with role
+**readwrite** (not admin) for the agent, then follow `mcp_server/README.md` to register the server
+in Claude Desktop. Credentials stay in the Claude Desktop configuration, never in this repository.
+
+### Files that must not be committed
+- `.env` — database credentials and JWT secret (use `.env.example` as a template)
+- `data/settings.json` — KiCad DBL settings saved from the web UI; may contain the ODBC password
 
 ## Project Structure
 

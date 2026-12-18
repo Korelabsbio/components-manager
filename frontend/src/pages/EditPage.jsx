@@ -17,6 +17,7 @@ import StarBorderIcon from '@mui/icons-material/StarBorder'
 import CloseIcon from '@mui/icons-material/Close'
 import CheckIcon from '@mui/icons-material/Check'
 import { api } from '../api'
+import { useT } from '../i18n'
 
 function TabPanel({ children, value, index }) {
   return value === index ? <Box sx={{ pt: 3 }}>{children}</Box> : null
@@ -40,13 +41,14 @@ function Section({ label }) {
 }
 
 function ConfirmDialog({ open, title, message, onConfirm, onCancel }) {
+  const t = useT()
   return (
     <Dialog open={open} onClose={onCancel}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent><DialogContentText>{message}</DialogContentText></DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>Annulla</Button>
-        <Button onClick={onConfirm} color="error" variant="contained">Elimina</Button>
+        <Button onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button onClick={onConfirm} color="error" variant="contained">{t('common.delete')}</Button>
       </DialogActions>
     </Dialog>
   )
@@ -55,6 +57,7 @@ function ConfirmDialog({ open, title, message, onConfirm, onCancel }) {
 export default function EditPage({ showToast }) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const t = useT()
   const [tab, setTab] = useState(0)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -129,12 +132,12 @@ export default function EditPage({ showToast }) {
 
   // ── Tab 0: Component ──
   const handleSaveComponent = async () => {
-    if (!form.description.trim()) { showToast('Description è obbligatorio', 'error'); return }
-    if (!form.manufacturer.trim() || !form.mpn.trim()) { showToast('Manufacturer e MPN sono obbligatori', 'error'); return }
+    if (!form.description.trim()) { showToast(t('edit.err_description_required'), 'error'); return }
+    if (!form.manufacturer.trim() || !form.mpn.trim()) { showToast(t('edit.err_mpn_required'), 'error'); return }
     setSaving(true)
     try {
       await api.updateComponent(id, form)
-      showToast('Componente aggiornato')
+      showToast(t('edit.toast_comp_updated'))
       await loadAll()
     } catch (e) { showToast(e.message, 'error') }
     setSaving(false)
@@ -143,7 +146,7 @@ export default function EditPage({ showToast }) {
   const handleDelete = async () => {
     try {
       await api.deleteComponent(id)
-      showToast('Componente eliminato')
+      showToast(t('edit.toast_comp_deleted'))
       navigate('/')
     } catch (e) { showToast(e.message, 'error') }
     setDeleteDialog(false)
@@ -158,7 +161,7 @@ export default function EditPage({ showToast }) {
         ...fields.filter(f => f.field_name.trim() && f.field_value.trim()),
       ]
       await api.saveFields(id, allFields)
-      showToast('Fields aggiornati')
+      showToast(t('edit.toast_fields_updated'))
       await loadAll()
     } catch (e) { showToast(e.message, 'error') }
     setSaving(false)
@@ -175,36 +178,36 @@ export default function EditPage({ showToast }) {
 
   // ── Tab 2: MPN ──
   const handleAddMpn = async () => {
-    if (!newMpn.manufacturer.trim() || !newMpn.mpn_code.trim()) { showToast('Manufacturer e MPN sono obbligatori', 'error'); return }
+    if (!newMpn.manufacturer.trim() || !newMpn.mpn_code.trim()) { showToast(t('edit.err_mpn_required'), 'error'); return }
     try {
       await api.addMpn(id, newMpn)
-      showToast('MPN aggiunto')
+      showToast(t('edit.toast_mpn_added'))
       setAddingMpn(false)
       setNewMpn({ manufacturer: '', mpn_code: '', datasheet: '' })
       await loadAll()
     } catch (e) { showToast(e.message, 'error') }
   }
   const handleUpdateMpn = async (mpnId) => {
-    try { await api.updateMpn(mpnId, mpnForm); showToast('MPN aggiornato'); setEditingMpn(null); await loadAll() }
+    try { await api.updateMpn(mpnId, mpnForm); showToast(t('edit.toast_mpn_updated')); setEditingMpn(null); await loadAll() }
     catch (e) { showToast(e.message, 'error') }
   }
   const handleDeleteMpn = async () => {
     if (!deleteMpnDialog) return
-    try { await api.deleteMpn(deleteMpnDialog); showToast('MPN eliminato'); await loadAll() }
+    try { await api.deleteMpn(deleteMpnDialog); showToast(t('edit.toast_mpn_deleted')); await loadAll() }
     catch (e) { showToast(e.message, 'error') }
     setDeleteMpnDialog(null)
   }
   const handleSetPreferred = async (mpnId) => {
-    try { await api.setPreferred(id, mpnId); showToast('Preferred aggiornato'); await loadAll() }
+    try { await api.setPreferred(id, mpnId); showToast(t('edit.toast_preferred_updated')); await loadAll() }
     catch (e) { showToast(e.message, 'error') }
   }
 
   // ── Tab 2: Suppliers ──
   const handleAddSupp = async () => {
-    if (!newSupp.supplier_name.trim() || !newSupp.mpn_id) { showToast('Supplier e MPN di riferimento sono obbligatori', 'error'); return }
+    if (!newSupp.supplier_name.trim() || !newSupp.mpn_id) { showToast(t('edit.err_supp_required'), 'error'); return }
     try {
       await api.addSupplierPart({ ...newSupp, price: newSupp.price ? parseFloat(newSupp.price) : null, stock: newSupp.stock ? parseInt(newSupp.stock) : null })
-      showToast('Supplier aggiunto')
+      showToast(t('edit.toast_supp_added'))
       setAddingSupp(false)
       setNewSupp({ mpn_id: '', supplier_name: '', supplier_code: '', price: '', stock: '', currency: 'EUR' })
       await loadAll()
@@ -213,12 +216,12 @@ export default function EditPage({ showToast }) {
   const handleUpdateSupp = async (partId) => {
     try {
       await api.updateSupplierPart(partId, { ...suppForm, price: suppForm.price ? parseFloat(suppForm.price) : null, stock: suppForm.stock ? parseInt(suppForm.stock) : null })
-      showToast('Supplier aggiornato'); setEditingSupp(null); await loadAll()
+      showToast(t('edit.toast_supp_updated')); setEditingSupp(null); await loadAll()
     } catch (e) { showToast(e.message, 'error') }
   }
   const handleDeleteSupp = async () => {
     if (!deleteSuppDialog) return
-    try { await api.deleteSupplierPart(deleteSuppDialog); showToast('Supplier eliminato'); await loadAll() }
+    try { await api.deleteSupplierPart(deleteSuppDialog); showToast(t('edit.toast_supp_deleted')); await loadAll() }
     catch (e) { showToast(e.message, 'error') }
     setDeleteSuppDialog(null)
   }
@@ -231,11 +234,11 @@ export default function EditPage({ showToast }) {
   return (
     <>
       <Breadcrumbs sx={{ mb: 2, fontSize: 13 }}>
-        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/')}>Componenti</Link>
+        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/')}>{t('nav.components')}</Link>
         <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate(`/components/${id}`)}>
           {comp.description}
         </Link>
-        <Typography color="text.primary" fontSize={13}>Modifica</Typography>
+        <Typography color="text.primary" fontSize={13}>{t('common.edit')}</Typography>
       </Breadcrumbs>
 
       <Card>
@@ -245,9 +248,9 @@ export default function EditPage({ showToast }) {
             '& .Mui-selected': { color: '#2563eb' },
             '& .MuiTabs-indicator': { backgroundColor: '#2563eb' },
           }}>
-          <Tab label="Componente" />
-          <Tab label="Fields" />
-          <Tab label="MPN e Suppliers" />
+          <Tab label={t('edit.tab_component')} />
+          <Tab label={t('detail.section_fields')} />
+          <Tab label={t('edit.tab_mpn_suppliers')} />
         </Tabs>
 
         <CardContent>
@@ -256,31 +259,31 @@ export default function EditPage({ showToast }) {
             <InfoBar>
               <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>ID</Typography>
               <Chip label={comp.id} size="small" color="info" variant="outlined" />
-              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>Categoria</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>{t('col.category')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{comp.category_path}</Typography>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 'auto', fontStyle: 'italic' }}>sola lettura</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 'auto', fontStyle: 'italic' }}>{t('edit.readonly')}</Typography>
             </InfoBar>
 
-            <TextField label="Description" required fullWidth size="small" sx={{ mb: 2.5 }}
+            <TextField label={t('col.description')} required fullWidth size="small" sx={{ mb: 2.5 }}
               value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-              error={!form.description.trim()} helperText={!form.description.trim() ? 'Campo obbligatorio' : ''} />
-            <TextField label="Description long" fullWidth size="small" multiline rows={3} sx={{ mb: 2.5 }}
+              error={!form.description.trim()} helperText={!form.description.trim() ? t('edit.required_field') : ''} />
+            <TextField label={t('detail.f_description_long')} fullWidth size="small" multiline rows={3} sx={{ mb: 2.5 }}
               value={form.description_long} onChange={e => setForm(f => ({ ...f, description_long: e.target.value }))} />
-            <TextField label="Keywords" fullWidth size="small" sx={{ mb: 2.5 }}
+            <TextField label={t('detail.f_keywords')} fullWidth size="small" sx={{ mb: 2.5 }}
               value={form.keywords} onChange={e => setForm(f => ({ ...f, keywords: e.target.value }))} />
 
-            <Section label="MPN principale (preferred)" />
+            <Section label={t('edit.section_main_mpn')} />
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 2.5 }}>
               <Autocomplete freeSolo size="small" options={manufacturers.map(m => m.name)}
                 value={form.manufacturer}
                 onInputChange={(_, v) => setForm(f => ({ ...f, manufacturer: v }))}
-                renderInput={(p) => <TextField {...p} label="Manufacturer" required
-                  error={!form.manufacturer.trim()} helperText={!form.manufacturer.trim() ? 'Campo obbligatorio' : ''} />} />
+                renderInput={(p) => <TextField {...p} label={t('col.manufacturer')} required
+                  error={!form.manufacturer.trim()} helperText={!form.manufacturer.trim() ? t('edit.required_field') : ''} />} />
               <TextField label="MPN" required size="small"
                 value={form.mpn} onChange={e => setForm(f => ({ ...f, mpn: e.target.value }))}
-                error={!form.mpn.trim()} helperText={!form.mpn.trim() ? 'Campo obbligatorio' : ''} />
+                error={!form.mpn.trim()} helperText={!form.mpn.trim() ? t('edit.required_field') : ''} />
             </Box>
-            <TextField label="Datasheet URL" fullWidth size="small" sx={{ mb: 2.5 }}
+            <TextField label={t('edit.datasheet_url')} fullWidth size="small" sx={{ mb: 2.5 }}
               value={form.datasheet} onChange={e => setForm(f => ({ ...f, datasheet: e.target.value }))} />
 
             <Section label="KiCad" />
@@ -295,15 +298,15 @@ export default function EditPage({ showToast }) {
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Button variant="contained" color="error" startIcon={<DeleteIcon />}
                 onClick={() => setDeleteDialog(true)}>
-                Elimina componente
+                {t('edit.delete_component')}
               </Button>
               <Box sx={{ display: 'flex', gap: 1.5 }}>
-                <Button variant="outlined" onClick={() => navigate(`/components/${id}`)}>Annulla</Button>
+                <Button variant="outlined" onClick={() => navigate(`/components/${id}`)}>{t('common.cancel')}</Button>
                 <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
                   disabled={saving}
                   sx={{ bgcolor: '#2563eb', '&:hover': { bgcolor: '#1d4ed8' } }}
                   onClick={handleSaveComponent}>
-                  Salva modifiche
+                  {t('edit.save_changes')}
                 </Button>
               </Box>
             </Box>
@@ -312,11 +315,11 @@ export default function EditPage({ showToast }) {
           {/* ═══ TAB 1: Fields ═══ */}
           <TabPanel value={tab} index={1}>
             <InfoBar>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>Categoria</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>{t('col.category')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{comp.category_path}</Typography>
               <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 2 }}>ID</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{comp.id}</Typography>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 2 }}>Description</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12, ml: 2 }}>{t('col.description')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>{comp.description}</Typography>
             </InfoBar>
 
@@ -325,18 +328,18 @@ export default function EditPage({ showToast }) {
                 <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Kicad_symbol_value
                 </Typography>
-                <Chip label="Value sul simbolo" size="small" sx={{ bgcolor: '#059669', color: '#fff', fontSize: 10, height: 20 }} />
+                <Chip label={t('edit.value_on_symbol')} size="small" sx={{ bgcolor: '#059669', color: '#fff', fontSize: 10, height: 20 }} />
               </Box>
               <Typography sx={{ fontSize: 12, color: '#059669', mb: 1.5 }}>
-                Questo valore apparirà come "Value" sul simbolo nello schematico KiCad.
+                {t('edit.kicad_value_hint')}
               </Typography>
               <TextField fullWidth size="small" value={kicadValue}
                 onChange={e => setKicadValue(e.target.value)}
-                placeholder="Es. 10k, 100nF, STM32F103C8T6..."
+                placeholder={t('edit.kicad_value_ph')}
                 sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#fff', '& fieldset': { borderColor: '#a7f3d0' } } }} />
             </Box>
 
-            <Section label="Proprietà custom" />
+            <Section label={t('edit.section_custom_props')} />
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 40px', gap: 1.5, mb: 1, px: 0.5 }}>
               <Typography sx={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>field_name</Typography>
               <Typography sx={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>field_value</Typography>
@@ -350,20 +353,20 @@ export default function EditPage({ showToast }) {
               </Box>
             ))}
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 40px', gap: 1.5, mb: 2, alignItems: 'center' }}>
-              <TextField size="small" placeholder="Nuovo campo..." value={newFieldName} onChange={e => setNewFieldName(e.target.value)}
+              <TextField size="small" placeholder={t('edit.new_field_ph')} value={newFieldName} onChange={e => setNewFieldName(e.target.value)}
                 sx={{ '& .MuiOutlinedInput-root': { '& fieldset': { borderStyle: 'dashed' } } }} />
-              <TextField size="small" placeholder="Valore..." value={newFieldValue} onChange={e => setNewFieldValue(e.target.value)}
+              <TextField size="small" placeholder={t('edit.value_ph')} value={newFieldValue} onChange={e => setNewFieldValue(e.target.value)}
                 sx={{ '& .MuiOutlinedInput-root': { '& fieldset': { borderStyle: 'dashed' } } }} />
               <span />
             </Box>
-            <Button startIcon={<AddIcon />} onClick={addField} sx={{ color: '#2563eb', mb: 3 }}>Aggiungi field</Button>
+            <Button startIcon={<AddIcon />} onClick={addField} sx={{ color: '#2563eb', mb: 3 }}>{t('edit.add_field')}</Button>
 
             <Divider sx={{ mb: 2 }} />
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
                 disabled={saving} sx={{ bgcolor: '#2563eb', '&:hover': { bgcolor: '#1d4ed8' } }}
                 onClick={handleSaveFields}>
-                Salva modifiche
+                {t('edit.save_changes')}
               </Button>
             </Box>
           </TabPanel>
@@ -371,18 +374,18 @@ export default function EditPage({ showToast }) {
           {/* ═══ TAB 2: MPN e Suppliers ═══ */}
           <TabPanel value={tab} index={2}>
             <InfoBar>
-              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>Componente:</Typography>
+              <Typography sx={{ color: '#94a3b8', fontSize: 12 }}>{t('edit.component_label')}</Typography>
               <Typography sx={{ fontWeight: 500, fontSize: 13 }}>ID {comp.id} — {comp.description}</Typography>
               <Chip label={comp.category_path} size="small" variant="outlined" sx={{ ml: 'auto' }} />
             </InfoBar>
 
-            <Section label="Manufacturer Part Numbers" />
+            <Section label={t('detail.section_mpns')} />
             <Table size="small" sx={{ mb: 1 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>Manufacturer</TableCell><TableCell>MPN</TableCell><TableCell>Datasheet</TableCell>
-                  <TableCell align="center" sx={{ width: 60 }}>Pref.</TableCell>
-                  <TableCell align="center" sx={{ width: 90 }}>Azioni</TableCell>
+                  <TableCell>{t('col.manufacturer')}</TableCell><TableCell>MPN</TableCell><TableCell>Datasheet</TableCell>
+                  <TableCell align="center" sx={{ width: 60 }}>{t('detail.th_preferred')}</TableCell>
+                  <TableCell align="center" sx={{ width: 90 }}>{t('users.actions')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -408,7 +411,7 @@ export default function EditPage({ showToast }) {
                         <TableCell sx={{ fontSize: 12, color: '#2563eb', maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.datasheet || '—'}</TableCell>
                         <TableCell align="center">
                           {m.preferred ? <StarIcon sx={{ color: '#f59e0b', fontSize: 18 }} />
-                            : <Tooltip title="Imposta come preferred"><IconButton size="small" onClick={() => handleSetPreferred(m.id)}>
+                            : <Tooltip title={t('edit.set_preferred')}><IconButton size="small" onClick={() => handleSetPreferred(m.id)}>
                               <StarBorderIcon sx={{ color: '#cbd5e1', fontSize: 18 }} /></IconButton></Tooltip>}
                         </TableCell>
                         <TableCell align="center">
@@ -429,9 +432,9 @@ export default function EditPage({ showToast }) {
                   <TableRow>
                     <TableCell><Autocomplete freeSolo size="small" options={manufacturers.map(x => x.name)} value={newMpn.manufacturer}
                       onInputChange={(_, v) => setNewMpn(f => ({ ...f, manufacturer: v }))}
-                      renderInput={(p) => <TextField {...p} size="small" placeholder="Manufacturer" />} /></TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="MPN code" value={newMpn.mpn_code} onChange={e => setNewMpn(f => ({ ...f, mpn_code: e.target.value }))} /></TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="Datasheet URL" value={newMpn.datasheet} onChange={e => setNewMpn(f => ({ ...f, datasheet: e.target.value }))} /></TableCell>
+                      renderInput={(p) => <TextField {...p} size="small" placeholder={t('col.manufacturer')} />} /></TableCell>
+                    <TableCell><TextField size="small" fullWidth placeholder={t('edit.mpn_code_ph')} value={newMpn.mpn_code} onChange={e => setNewMpn(f => ({ ...f, mpn_code: e.target.value }))} /></TableCell>
+                    <TableCell><TextField size="small" fullWidth placeholder={t('edit.datasheet_url')} value={newMpn.datasheet} onChange={e => setNewMpn(f => ({ ...f, datasheet: e.target.value }))} /></TableCell>
                     <TableCell /><TableCell align="center">
                       <IconButton size="small" color="success" onClick={handleAddMpn}><CheckIcon fontSize="small" /></IconButton>
                       <IconButton size="small" onClick={() => setAddingMpn(false)}><CloseIcon fontSize="small" /></IconButton>
@@ -440,16 +443,16 @@ export default function EditPage({ showToast }) {
                 )}
               </TableBody>
             </Table>
-            <Typography sx={{ fontSize: 11, color: '#94a3b8', mb: 1 }}>Il primo MPN (da tab Componente) si modifica dalla tab Componente.</Typography>
-            {!addingMpn && <Button startIcon={<AddIcon />} onClick={() => setAddingMpn(true)} sx={{ color: '#2563eb', mb: 4 }}>Aggiungi MPN</Button>}
+            <Typography sx={{ fontSize: 11, color: '#94a3b8', mb: 1 }}>{t('edit.first_mpn_hint')}</Typography>
+            {!addingMpn && <Button startIcon={<AddIcon />} onClick={() => setAddingMpn(true)} sx={{ color: '#2563eb', mb: 4 }}>{t('edit.add_mpn')}</Button>}
 
-            <Section label="Suppliers" />
+            <Section label={t('detail.section_suppliers')} />
             <Table size="small" sx={{ mb: 1 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>MPN rif.</TableCell><TableCell>Supplier</TableCell><TableCell>Codice</TableCell>
-                  <TableCell>Prezzo</TableCell><TableCell>Val.</TableCell><TableCell align="right">Stock</TableCell>
-                  <TableCell align="center" sx={{ width: 90 }}>Azioni</TableCell>
+                  <TableCell>{t('detail.th_mpn_ref')}</TableCell><TableCell>{t('detail.th_supplier')}</TableCell><TableCell>{t('detail.th_code')}</TableCell>
+                  <TableCell>{t('detail.th_price')}</TableCell><TableCell>{t('detail.th_currency')}</TableCell><TableCell align="right">Stock</TableCell>
+                  <TableCell align="center" sx={{ width: 90 }}>{t('users.actions')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -491,9 +494,9 @@ export default function EditPage({ showToast }) {
                 {addingSupp && (
                   <TableRow>
                     <TableCell><FormControl size="small" fullWidth><Select value={newSupp.mpn_id} onChange={e => setNewSupp(f => ({ ...f, mpn_id: e.target.value }))} displayEmpty>
-                      <MenuItem value="" disabled>MPN...</MenuItem>{mpns.map(m => <MenuItem key={m.id} value={m.id}>{m.mpn_code}</MenuItem>)}</Select></FormControl></TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="Supplier" value={newSupp.supplier_name} onChange={e => setNewSupp(f => ({ ...f, supplier_name: e.target.value }))} /></TableCell>
-                    <TableCell><TextField size="small" fullWidth placeholder="Codice" value={newSupp.supplier_code} onChange={e => setNewSupp(f => ({ ...f, supplier_code: e.target.value }))} /></TableCell>
+                      <MenuItem value="" disabled>{t('edit.mpn_select_ph')}</MenuItem>{mpns.map(m => <MenuItem key={m.id} value={m.id}>{m.mpn_code}</MenuItem>)}</Select></FormControl></TableCell>
+                    <TableCell><TextField size="small" fullWidth placeholder={t('detail.th_supplier')} value={newSupp.supplier_name} onChange={e => setNewSupp(f => ({ ...f, supplier_name: e.target.value }))} /></TableCell>
+                    <TableCell><TextField size="small" fullWidth placeholder={t('detail.th_code')} value={newSupp.supplier_code} onChange={e => setNewSupp(f => ({ ...f, supplier_code: e.target.value }))} /></TableCell>
                     <TableCell><TextField size="small" type="number" placeholder="0.00" value={newSupp.price} onChange={e => setNewSupp(f => ({ ...f, price: e.target.value }))} sx={{ width: 90 }} /></TableCell>
                     <TableCell><FormControl size="small" sx={{ minWidth: 70 }}><Select value={newSupp.currency} onChange={e => setNewSupp(f => ({ ...f, currency: e.target.value }))}>
                       {currencies.map(c => <MenuItem key={c.code} value={c.code}>{c.code}</MenuItem>)}
@@ -507,12 +510,12 @@ export default function EditPage({ showToast }) {
                 )}
               </TableBody>
             </Table>
-            {!addingSupp && <Button startIcon={<AddIcon />} onClick={() => setAddingSupp(true)} sx={{ color: '#2563eb', mb: 3 }}>Aggiungi supplier</Button>}
+            {!addingSupp && <Button startIcon={<AddIcon />} onClick={() => setAddingSupp(true)} sx={{ color: '#2563eb', mb: 3 }}>{t('edit.add_supplier')}</Button>}
 
             <Divider sx={{ mb: 2 }} />
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(`/components/${id}`)}>
-                Torna al dettaglio
+                {t('edit.back_to_detail')}
               </Button>
             </Box>
           </TabPanel>
@@ -521,20 +524,20 @@ export default function EditPage({ showToast }) {
 
       {/* Delete component dialog */}
       <ConfirmDialog open={deleteDialog}
-        title="Elimina componente"
-        message={`Sei sicuro di voler eliminare "${comp.description}"? Verranno eliminati anche tutti i fields, MPN e supplier associati. L'operazione non è reversibile.`}
+        title={t('edit.delete_component')}
+        message={t('edit.confirm_delete_component', { name: comp.description })}
         onConfirm={handleDelete} onCancel={() => setDeleteDialog(false)} />
 
       {/* Delete MPN dialog */}
       <ConfirmDialog open={!!deleteMpnDialog}
-        title="Elimina MPN"
-        message="Sei sicuro di voler eliminare questo MPN? Verranno eliminati anche i supplier associati."
+        title={t('edit.delete_mpn')}
+        message={t('edit.confirm_delete_mpn')}
         onConfirm={handleDeleteMpn} onCancel={() => setDeleteMpnDialog(null)} />
 
       {/* Delete supplier dialog */}
       <ConfirmDialog open={!!deleteSuppDialog}
-        title="Elimina supplier"
-        message="Sei sicuro di voler eliminare questo supplier?"
+        title={t('edit.delete_supplier')}
+        message={t('edit.confirm_delete_supplier')}
         onConfirm={handleDeleteSupp} onCancel={() => setDeleteSuppDialog(null)} />
     </>
   )

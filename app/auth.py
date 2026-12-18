@@ -9,6 +9,7 @@ from sqlalchemy import text
 from dotenv import load_dotenv
 from app.database import get_db
 
+# Ensure .env is loaded
 load_dotenv()
 
 # JWT config

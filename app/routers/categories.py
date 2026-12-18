@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from app.database import get_db
 from app import queries
-from app.auth import get_current_user, require_write
+from app.auth import get_current_user, require_write, require_admin
 
 router = APIRouter(tags=["categories"])
 
@@ -32,3 +32,47 @@ def list_manufacturers(db: Session = Depends(get_db), user: dict = Depends(get_c
 @router.get("/currencies")
 def list_currencies(db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     return queries.list_currencies(db)
+
+
+@router.get("/categories/{category_id}/delete-preview")
+def preview_delete_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_admin),
+):
+    """Anteprima: cosa verrebbe eliminato insieme alla categoria."""
+    preview = queries.preview_category_delete(db, category_id)
+    if not preview:
+        raise HTTPException(status_code=404, detail="Categoria non trovata")
+    return preview
+
+
+@router.delete("/categories/{category_id}")
+def delete_category(
+    category_id: int,
+    confirm_path: str,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_admin),
+):
+    """
+    Elimina categoria, sottocategorie e TUTTI i componenti contenuti.
+    Irreversibile: richiede confirm_path identico al path della categoria.
+    """
+    preview = queries.preview_category_delete(db, category_id)
+    if not preview:
+        raise HTTPException(status_code=404, detail="Categoria non trovata")
+    if confirm_path != preview["category"]["path"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Conferma non valida: il path indicato non corrisponde alla categoria",
+        )
+
+    result = queries.delete_category_cascade(db, category_id)
+    return {
+        "message": (
+            f"Eliminata \"{result['path']}\": "
+            f"{result['deleted_categories']} categorie, "
+            f"{result['deleted_components']} componenti"
+        ),
+        **result,
+    }

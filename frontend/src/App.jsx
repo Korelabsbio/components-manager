@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import {
   Box, Snackbar, Alert, Dialog, DialogTitle, DialogContent,
@@ -14,14 +14,17 @@ import WarningIcon from '@mui/icons-material/Warning'
 import InfoIcon from '@mui/icons-material/Info'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import KicadSettingsPage from './pages/KicadSettingsPage'
 import Navbar from './components/Navbar'
 import ListPage from './pages/ListPage'
 import DetailPage from './pages/DetailPage'
 import NewPage from './pages/NewPage'
 import EditPage from './pages/EditPage'
-import UsersPage from './pages/UsersPage'
 import LoginPage from './pages/LoginPage'
+import UsersPage from './pages/UsersPage'
+import PendingPage from './pages/PendingPage'
 import { api } from './api'
+import { useT } from './i18n'
 
 const STATUS_CONFIG = {
   new:    { label: 'Nuovo',      color: '#059669', bg: '#ecfdf5', icon: <CheckCircleIcon sx={{ fontSize: 16, color: '#059669' }} /> },
@@ -33,6 +36,7 @@ const STATUS_CONFIG = {
 export default function App() {
   const navigate = useNavigate()
   const location = useLocation()
+  const t = useT()
   const [toast, setToast] = useState({ open: false, msg: '', severity: 'success' })
   const [listKey, setListKey] = useState(0)
 
@@ -53,6 +57,14 @@ export default function App() {
   const [previewData, setPreviewData] = useState(null)
   const [selectedRows, setSelectedRows] = useState({})
   const [importResult, setImportResult] = useState(null)
+
+  // Componenti senza symbol/footprint (badge nella navbar)
+  const [pendingCount, setPendingCount] = useState(0)
+  const refreshPending = useCallback(() => {
+    if (!api.isLoggedIn()) return
+    api.getPendingCount().then(c => setPendingCount(c.any)).catch(() => {})
+  }, [])
+  useEffect(() => { if (user) refreshPending() }, [user, location.pathname, refreshPending])
 
   // Check token validity on mount
   useEffect(() => {
@@ -92,24 +104,24 @@ export default function App() {
     catch (e) { showToast(e.message, 'error') }
   }
   const handleDownloadDbl = async () => {
-    try { await api.downloadKicadDbl(); showToast('File .kicad_dbl scaricato') }
+    try { await api.downloadKicadDbl(); showToast(t('toast.dbl_downloaded')) }
     catch (e) { showToast(e.message, 'error') }
   }
   const handleCsvTemplate = async () => {
-    try { await api.downloadCsvTemplate(); showToast('Template CSV scaricato') }
+    try { await api.downloadCsvTemplate(); showToast(t('toast.csv_template_downloaded')) }
     catch (e) { showToast(e.message, 'error') }
   }
   const handleCsvExport = async () => {
     try {
       await api.exportCsv(activeCatId)
-      showToast(activeCatPath ? `Export CSV completato (${activeCatPath})` : 'Export CSV completato (tutti)')
+      showToast(activeCatPath ? t('toast.csv_export_done_cat', { path: activeCatPath }) : t('toast.csv_export_done_all'))
     } catch (e) { showToast(e.message, 'error') }
   }
   const handleCategoryChange = (catId, catPath) => { setActiveCatId(catId); setActiveCatPath(catPath) }
 
   // ── Import flow ──
   const handleCsvFileSelected = (file) => {
-    if (isReadonly) { showToast('Accesso in sola lettura', 'error'); return }
+    if (isReadonly) { showToast(t('common.readonly_access'), 'error'); return }
     setPendingFile(file); setImportMode('skip'); setImportStep('mode')
   }
   const handlePreview = async () => {
@@ -158,23 +170,25 @@ export default function App() {
       <Navbar onRegen={handleRegen} onDownloadDbl={handleDownloadDbl}
         onCsvTemplate={handleCsvTemplate} onCsvExport={handleCsvExport} onCsvImport={handleCsvFileSelected}
         activeCatPath={location.pathname === '/' ? activeCatPath : ''}
-        user={user} onLogout={handleLogout} />
+        user={user} onLogout={handleLogout} pendingCount={pendingCount} />
       <Box sx={{ px: 3, py: 3 }}>
         <Routes>
           <Route path="/" element={<ListPage key={listKey} showToast={showToast} onCategoryChange={handleCategoryChange} user={user} />} />
           <Route path="/components/:id" element={<DetailPage showToast={showToast} user={user} />} />
           <Route path="/components/new" element={
-            isReadonly ? <Box sx={{ textAlign: 'center', py: 8, color: '#94a3b8' }}>Accesso in sola lettura</Box>
+            isReadonly ? <Box sx={{ textAlign: 'center', py: 8, color: '#94a3b8' }}>{t('common.readonly_access')}</Box>
               : <NewPage showToast={showToast} />
           } />
           <Route path="/components/:id/edit" element={
-            isReadonly ? <Box sx={{ textAlign: 'center', py: 8, color: '#94a3b8' }}>Accesso in sola lettura</Box>
+            isReadonly ? <Box sx={{ textAlign: 'center', py: 8, color: '#94a3b8' }}>{t('common.readonly_access')}</Box>
               : <EditPage showToast={showToast} />
           } />
+          <Route path="/kicad/settings" element={<KicadSettingsPage showToast={showToast} user={user} />} />
+          <Route path="/pending" element={<PendingPage showToast={showToast} user={user} onPendingChanged={refreshPending} />} />
           <Route path="/users" element={
             user?.role === 'admin'
               ? <UsersPage showToast={showToast} currentUser={user} />
-              : <Box sx={{ textAlign: 'center', py: 8, color: '#94a3b8' }}>Accesso riservato agli admin</Box>
+              : <Box sx={{ textAlign: 'center', py: 8, color: '#94a3b8' }}>{t('common.admin_only')}</Box>
           } />
         </Routes>
       </Box>
@@ -187,29 +201,29 @@ export default function App() {
       {/* STEP 1: Mode */}
       <Dialog open={importStep === 'mode'} onClose={handleCloseImport} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <UploadFileIcon color="info" />Import CSV — Gestione duplicati
+          <UploadFileIcon color="info" />{t('import.title')}
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>File: <strong>{pendingFile?.name}</strong></Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('import.file')} <strong>{pendingFile?.name}</strong></Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Se nel CSV ci sono componenti con lo stesso Manufacturer + MPN già presenti nel database:
+            {t('import.dup_intro')}
           </Typography>
           <RadioGroup value={importMode} onChange={(e) => setImportMode(e.target.value)}>
             <FormControlLabel value="skip" control={<Radio />}
-              label={<Box><Typography variant="body2" fontWeight={600}>Salta duplicati</Typography>
-                <Typography variant="caption" color="text.secondary">I componenti già presenti vengono ignorati.</Typography></Box>}
+              label={<Box><Typography variant="body2" fontWeight={600}>{t('import.skip_title')}</Typography>
+                <Typography variant="caption" color="text.secondary">{t('import.skip_desc')}</Typography></Box>}
               sx={{ mb: 1.5, alignItems: 'flex-start', '& .MuiRadio-root': { pt: 0.5 } }} />
             <FormControlLabel value="overwrite" control={<Radio />}
-              label={<Box><Typography variant="body2" fontWeight={600}>Sovrascrivi esistenti</Typography>
-                <Typography variant="caption" color="text.secondary">I componenti già presenti vengono aggiornati con i dati dal CSV.</Typography></Box>}
+              label={<Box><Typography variant="body2" fontWeight={600}>{t('import.overwrite_title')}</Typography>
+                <Typography variant="caption" color="text.secondary">{t('import.overwrite_desc')}</Typography></Box>}
               sx={{ alignItems: 'flex-start', '& .MuiRadio-root': { pt: 0.5 } }} />
           </RadioGroup>
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleCloseImport}>Annulla</Button>
+          <Button onClick={handleCloseImport}>{t('common.cancel')}</Button>
           <Button onClick={handlePreview} variant="contained" color="info"
             disabled={previewing} endIcon={previewing ? <CircularProgress size={16} color="inherit" /> : <ArrowForwardIcon />}>
-            Anteprima
+            {t('import.preview')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -219,21 +233,21 @@ export default function App() {
         PaperProps={{ sx: { height: '85vh' } }}>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <UploadFileIcon color="info" /><span>Anteprima Import — {pendingFile?.name}</span>
+            <UploadFileIcon color="info" /><span>{t('import.preview_title', { name: pendingFile?.name || '' })}</span>
           </Box>
           <Box sx={{ display: 'flex', gap: 1 }}>
             {previewData && Object.entries({
               new: previewData.summary.new, update: previewData.summary.update,
               skip: previewData.summary.skip, error: previewData.summary.error,
             }).map(([status, count]) => count > 0 && (
-              <Chip key={status} size="small" icon={STATUS_CONFIG[status].icon} label={`${count} ${STATUS_CONFIG[status].label}`}
+              <Chip key={status} size="small" icon={STATUS_CONFIG[status].icon} label={`${count} ${t('status.' + status)}`}
                 sx={{ bgcolor: STATUS_CONFIG[status].bg, color: STATUS_CONFIG[status].color, fontWeight: 600, fontSize: 12 }} />
             ))}
           </Box>
         </DialogTitle>
         <DialogContent sx={{ px: 2, pb: 1, display: 'flex', flexDirection: 'column' }}>
           <Typography variant="caption" color="text.secondary" sx={{ mb: 1 }}>
-            Modalità: <strong>{importMode === 'skip' ? 'Salta duplicati' : 'Sovrascrivi'}</strong> — {selectedCount} di {importableCount} selezionati
+            {t('import.mode_label')} <strong>{importMode === 'skip' ? t('import.mode_skip') : t('import.mode_overwrite')}</strong> — {t('import.selected_of', { sel: selectedCount, tot: importableCount })}
           </Typography>
           <TableContainer sx={{ flex: 1, overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: 1 }}>
             <Table size="small" stickyHeader>
@@ -243,14 +257,14 @@ export default function App() {
                     <Checkbox size="small" checked={importableCount > 0 && selectedCount === importableCount}
                       indeterminate={selectedCount > 0 && selectedCount < importableCount} onChange={toggleAll} />
                   </TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 50 }}>Riga</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 80 }}>Stato</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 180 }}>Categoria</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 220 }}>Descrizione</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 140 }}>MPN</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 120 }}>Produttore</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 80 }}>Value</TableCell>
-                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 200 }}>Note</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 50 }}>{t('col.row')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 80 }}>{t('col.status')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 180 }}>{t('col.category')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 220 }}>{t('col.description')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 140 }}>{t('col.mpn')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 120 }}>{t('col.manufacturer')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 80 }}>{t('col.value')}</TableCell>
+                  <TableCell sx={{ bgcolor: '#f8fafc', minWidth: 200 }}>{t('col.notes')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -262,7 +276,7 @@ export default function App() {
                     <TableRow key={row.line} sx={{ bgcolor: isSelected ? sc.bg : 'transparent', opacity: isImportable ? 1 : 0.55 }}>
                       <TableCell padding="checkbox"><Checkbox size="small" checked={isSelected} disabled={!isImportable} onChange={() => toggleRow(row.line)} /></TableCell>
                       <TableCell sx={{ fontFamily: 'monospace', fontSize: 12, color: '#94a3b8' }}>{row.line}</TableCell>
-                      <TableCell><Chip size="small" icon={sc.icon} label={sc.label} sx={{ bgcolor: sc.bg, color: sc.color, fontWeight: 600, fontSize: 11, height: 24 }} /></TableCell>
+                      <TableCell><Chip size="small" icon={sc.icon} label={t('status.' + row.status)} sx={{ bgcolor: sc.bg, color: sc.color, fontWeight: 600, fontSize: 11, height: 24 }} /></TableCell>
                       <TableCell sx={{ fontSize: 12 }}>{row.data?.category_path || '—'}</TableCell>
                       <TableCell sx={{ fontSize: 12, fontWeight: 500 }}>{row.data?.description || '—'}</TableCell>
                       <TableCell sx={{ fontFamily: 'monospace', fontSize: 11 }}>{row.data?.mpn || '—'}</TableCell>
@@ -277,38 +291,38 @@ export default function App() {
           </TableContainer>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 1.5 }}>
-          <Button onClick={() => setImportStep('mode')} startIcon={<ArrowBackIcon />}>Indietro</Button>
+          <Button onClick={() => setImportStep('mode')} startIcon={<ArrowBackIcon />}>{t('common.back')}</Button>
           <Box sx={{ flex: 1 }} />
-          <Button onClick={handleCloseImport}>Annulla</Button>
+          <Button onClick={handleCloseImport}>{t('common.cancel')}</Button>
           <Button onClick={handleConfirmImport} variant="contained" color="secondary"
             disabled={importing || selectedCount === 0} sx={{ color: '#fff' }}
             startIcon={importing ? <CircularProgress size={16} color="inherit" /> : null}>
-            {importing ? 'Importazione...' : `Importa ${selectedCount} componenti`}
+            {importing ? t('import.importing') : t('import.import_n', { n: selectedCount })}
           </Button>
         </DialogActions>
       </Dialog>
 
       {/* STEP 3: Result */}
       <Dialog open={importStep === 'result'} onClose={handleCloseImport} maxWidth="sm" fullWidth>
-        <DialogTitle>Risultato Import CSV</DialogTitle>
+        <DialogTitle>{t('import.result_title')}</DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', gap: 3, mb: 2 }}>
             <Box sx={{ textAlign: 'center', flex: 1 }}>
               <Typography variant="h4" color="secondary" fontWeight={700}>{importResult?.created || 0}</Typography>
-              <Typography variant="body2" color="text.secondary">creati</Typography>
+              <Typography variant="body2" color="text.secondary">{t('import.created')}</Typography>
             </Box>
             <Box sx={{ textAlign: 'center', flex: 1 }}>
               <Typography variant="h4" color="info.main" fontWeight={700}>{importResult?.updated || 0}</Typography>
-              <Typography variant="body2" color="text.secondary">aggiornati</Typography>
+              <Typography variant="body2" color="text.secondary">{t('import.updated')}</Typography>
             </Box>
             <Box sx={{ textAlign: 'center', flex: 1 }}>
               <Typography variant="h4" color="warning.main" fontWeight={700}>{importResult?.skipped || 0}</Typography>
-              <Typography variant="body2" color="text.secondary">saltati</Typography>
+              <Typography variant="body2" color="text.secondary">{t('import.skipped')}</Typography>
             </Box>
           </Box>
           {importResult?.errors?.length > 0 && (
             <><Divider sx={{ my: 1.5 }} />
-            <Typography variant="subtitle2" color="error" sx={{ mb: 1 }}>Errori:</Typography>
+            <Typography variant="subtitle2" color="error" sx={{ mb: 1 }}>{t('import.errors')}</Typography>
             <List dense sx={{ maxHeight: 200, overflow: 'auto', bgcolor: '#fef2f2', borderRadius: 1 }}>
               {importResult.errors.map((err, i) => (
                 <ListItem key={i}><ListItemIcon sx={{ minWidth: 28 }}><ErrorIcon color="error" sx={{ fontSize: 16 }} /></ListItemIcon>
@@ -320,7 +334,7 @@ export default function App() {
             <Alert severity="success" sx={{ mt: 1 }}>{importResult?.message}</Alert>
           )}
         </DialogContent>
-        <DialogActions><Button onClick={handleCloseImport} variant="contained">Chiudi</Button></DialogActions>
+        <DialogActions><Button onClick={handleCloseImport} variant="contained">{t('common.close')}</Button></DialogActions>
       </Dialog>
     </Box>
   )
